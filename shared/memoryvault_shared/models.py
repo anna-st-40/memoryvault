@@ -74,6 +74,18 @@ class ReindexJob(Base):
     finished_at = Column(DateTime(timezone=True), nullable=True)
 
 
+class RetranscribeJob(Base):
+    __tablename__ = "retranscribe_jobs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    video_id = Column(Integer, ForeignKey("videos.id"), nullable=False, index=True)
+    status = Column(String, nullable=False, default="pending")  # pending|processing|done|error
+    error_message = Column(String, nullable=True)
+    enqueued_at = Column(DateTime(timezone=True), server_default=func.now())
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+
+
 class TranscriptChunk(Base):
     __tablename__ = "transcript_chunks"
 

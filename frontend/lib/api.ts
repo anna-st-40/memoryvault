@@ -16,6 +16,7 @@ import type {
     RagAnswer,
     RagStatus,
     RagJobStatus,
+    RetranscribeJobStatus,
 } from './types';
 
 const API_BASE_URL = '/api';
@@ -91,12 +92,22 @@ export async function deleteVideo(videoId: number): Promise<{ message: string }>
     });
 }
 
-export async function retranscribeVideo(
-    videoId: number
-): Promise<{ message: string }> {
-    return apiFetch<{ message: string }>(`/videos/${videoId}/retranscribe`, {
+export async function retranscribeVideo(videoId: number): Promise<RetranscribeJobStatus> {
+    return apiFetch<RetranscribeJobStatus>(`/videos/${videoId}/retranscribe`, {
         method: 'POST',
     });
+}
+
+export async function getRetranscribeJob(jobId: number): Promise<RetranscribeJobStatus> {
+    return apiFetch<RetranscribeJobStatus>(`/retranscribe/jobs/${jobId}`);
+}
+
+export async function getRetranscribeJobs(params?: { status?: string; limit?: number }): Promise<RetranscribeJobStatus[]> {
+    const query = new URLSearchParams();
+    if (params?.status) query.set('status', params.status);
+    if (params?.limit != null) query.set('limit', String(params.limit));
+    const qs = query.size ? '?' + query : '';
+    return apiFetch<RetranscribeJobStatus[]>(`/retranscribe/jobs${qs}`);
 }
 
 export async function concatenateVideos(

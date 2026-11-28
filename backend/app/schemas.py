@@ -224,3 +224,15 @@ class RagJobStatus(BaseModel):
     embedded_at: datetime | None = None
     created_at: datetime
     updated_at: datetime | None = None
+
+
+class RetranscribeJobStatus(BaseModel):
+    id: int
+    video_id: int
+    video_title: str | None = None
+    video_filename: str | None = None
+    status: str
+    error_message: str | None = None
+    enqueued_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None

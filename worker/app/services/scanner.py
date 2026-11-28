@@ -486,3 +486,88 @@ def _fail(db: Session, job: models.ScanJob, message: str) -> None:
     job.finished_at = datetime.now(timezone.utc)
     db.commit()
     logger.error("Job %d failed: %s", job.id, message)
+
+
+# ---------------------------------------------------------------------------
+# Re-transcription (replaces transcript for an existing video)
+# ---------------------------------------------------------------------------
+
+def process_retranscribe_job(job_id: int) -> None:
+    db: Session = SessionLocal()
+    try:
+        job = db.query(models.RetranscribeJob).filter(models.RetranscribeJob.id == job_id).first()
+        if job is None:
+            return
+
+        job.status = "processing"
+        job.started_at = datetime.now(timezone.utc)
+        db.commit()
+
+        video = db.query(models.Video).filter(models.Video.id == job.video_id).first()
+        if video is None:
+            _fail_retranscribe(db, job, "Video no longer exists")
+            return
+        path = str(video.path)
+        if not os.path.isfile(path):
+            _fail_retranscribe(db, job, f"Video file not found on disk: {path}")
+            return
+
+        try:
+            transcription = _transcribe(path)
+        except Exception as exc:
+            _fail_retranscribe(db, job, f"Transcription failed: {exc}")
+            return
+
+        duration = _get_video_metadata(path).get("duration")
+        if duration is not None:
+            transcription = _trim_hallucinations(transcription, duration)
+
+        # Replace transcript text and all segments (manual corrections are discarded).
+        video.transcript_text = transcription.get("text", "")
+        db.query(models.TranscriptSegment).filter(
+            models.TranscriptSegment.video_id == video.id
+        ).delete()
+        for seg in transcription.get("segments", []):
+            db.add(models.TranscriptSegment(
+                video_id=video.id,
+                segment_index=int(seg["id"]),
+                start_ms=int(seg["start"] * 1000),
+                end_ms=int(seg["end"] * 1000),
+                original_text=str(seg["text"]),
+            ))
+
+        # Old RAG chunks point at the deleted segments — queue a re-chunk/re-embed.
+        rag_job = db.query(models.RagJob).filter(models.RagJob.video_id == video.id).first()
+        if rag_job is None:
+            db.add(models.RagJob(video_id=video.id, status="pending"))
+        else:
+            rag_job.status = "pending"
+            rag_job.error_message = None
+            rag_job.chunked_at = None
+            rag_job.embedded_at = None
+
+        job.status = "done"
+        job.error_message = None
+        job.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        logger.info("Re-transcription complete for video id=%d", video.id)
+
+    except Exception:
+        logger.exception("Unexpected error processing re-transcribe job %d", job_id)
+        db.rollback()
+        try:
+            job = db.query(models.RetranscribeJob).filter(models.RetranscribeJob.id == job_id).first()
+            if job:
+                _fail_retranscribe(db, job, "Unexpected internal error")
+        except Exception:
+            pass
+    finally:
+        db.close()
+
+
+def _fail_retranscribe(db: Session, job: models.RetranscribeJob, message: str) -> None:
+    job.status = "error"
+    job.error_message = message
+    job.finished_at = datetime.now(timezone.utc)
+    db.commit()
+    logger.error("Re-transcribe job %d failed: %s", job.id, message)

@@ -151,7 +151,62 @@ def stream_video(video_id: int, db: Session = Depends(get_db)):
     return FileResponse(str(video.path), media_type="video/mp4")
 
 
+@app.post("/videos/{video_id}/retranscribe", response_model=schemas.RetranscribeJobStatus, status_code=202)
+def retranscribe_video(video_id: int, db: Session = Depends(get_db)):
+    """Queue a re-transcription; the worker replaces all transcript data when it runs."""
+    video = db.query(models.Video).filter(models.Video.id == video_id).first()
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found")
+    if not os.path.isfile(str(video.path)):
+        raise HTTPException(status_code=404, detail="Video file not found on disk")
 
+    # Reuse an already-queued job instead of stacking duplicates.
+    job = db.query(models.RetranscribeJob).filter(
+        models.RetranscribeJob.video_id == video_id,
+        models.RetranscribeJob.status.in_(["pending", "processing"]),
+    ).first()
+    if job is None:
+        job = models.RetranscribeJob(video_id=video_id, status="pending")
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+    return _retranscribe_job_status(job, video)
+
+
+@app.get("/retranscribe/jobs/{job_id}", response_model=schemas.RetranscribeJobStatus)
+def read_retranscribe_job(job_id: int, db: Session = Depends(get_db)):
+    job = db.query(models.RetranscribeJob).filter(models.RetranscribeJob.id == job_id).first()
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    video = db.query(models.Video).filter(models.Video.id == job.video_id).first()
+    return _retranscribe_job_status(job, video)
+
+
+@app.get("/retranscribe/jobs", response_model=list[schemas.RetranscribeJobStatus])
+def list_retranscribe_jobs(status: str | None = None, limit: int = 200, db: Session = Depends(get_db)):
+    q = db.query(models.RetranscribeJob, models.Video).outerjoin(
+        models.Video, models.RetranscribeJob.video_id == models.Video.id
+    )
+    if status:
+        q = q.filter(models.RetranscribeJob.status == status)
+    rows = q.order_by(models.RetranscribeJob.enqueued_at.desc()).limit(limit).all()
+    return [_retranscribe_job_status(job, video) for job, video in rows]
+
+
+def _retranscribe_job_status(
+    job: models.RetranscribeJob, video: models.Video | None
+) -> schemas.RetranscribeJobStatus:
+    return schemas.RetranscribeJobStatus(
+        id=job.id,
+        video_id=job.video_id,
+        video_title=video.title if video else None,
+        video_filename=video.filename if video else None,
+        status=job.status,
+        error_message=job.error_message,
+        enqueued_at=job.enqueued_at,
+        started_at=job.started_at,
+        finished_at=job.finished_at,
+    )
 
 
 @app.delete("/videos/{video_id}")

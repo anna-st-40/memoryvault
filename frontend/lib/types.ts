@@ -157,3 +157,15 @@ export interface RagJobStatus {
     created_at: string;
     updated_at: string | null;
 }
+
+export interface RetranscribeJobStatus {
+    id: number;
+    video_id: number;
+    video_title: string | null;
+    video_filename: string | null;
+    status: string;
+    error_message: string | null;
+    enqueued_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+}

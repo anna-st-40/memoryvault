@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import VideoPlayer, { type VideoPlayerRef } from '@/components/VideoPlayer';
 import TranscriptDisplay from '@/components/TranscriptDisplay';
-import { getVideo, getVideoTranscriptSegments, updateVideo, retranscribeVideo } from '@/lib/api';
+import { getVideo, getVideoTranscriptSegments, updateVideo, retranscribeVideo, getRetranscribeJob } from '@/lib/api';
 import type { Video, TranscriptSegment } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
 
@@ -29,6 +29,7 @@ export default function VideoDetailPage() {
     const [isSavingTitle, setIsSavingTitle] = useState(false);
     const [retranscribeStatus, setRetranscribeStatus] = useState<string | null>(null);
     const [isRetranscribing, setIsRetranscribing] = useState(false);
+    const [retranscribeJobId, setRetranscribeJobId] = useState<number | null>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const videoPlayerRef = useRef<VideoPlayerRef>(null);
     const titleInputRef = useRef<HTMLInputElement>(null);
@@ -130,16 +131,50 @@ export default function VideoDetailPage() {
         setIsRetranscribing(true);
         setRetranscribeStatus(null);
         try {
-            await retranscribeVideo(videoId);
-            setRetranscribeStatus('Queued — check Jobs for progress');
-            setTimeout(() => setRetranscribeStatus(null), 5000);
+            const job = await retranscribeVideo(videoId);
+            setRetranscribeJobId(job.id);
+            setRetranscribeStatus('Queued — the transcript will refresh when done');
         } catch {
             setRetranscribeStatus('Failed to queue re-transcription');
-            setTimeout(() => setRetranscribeStatus(null), 5000);
-        } finally {
             setIsRetranscribing(false);
         }
     };
+
+    // Poll the queued re-transcription job; reload the transcript once it finishes.
+    useEffect(() => {
+        if (retranscribeJobId === null) return;
+        let cancelled = false;
+        const interval = setInterval(async () => {
+            try {
+                const job = await getRetranscribeJob(retranscribeJobId);
+                if (cancelled) return;
+                if (job.status === 'processing') {
+                    setRetranscribeStatus('Re-transcribing…');
+                } else if (job.status === 'done') {
+                    const [videoData, segmentsData] = await Promise.all([
+                        getVideo(videoId),
+                        getVideoTranscriptSegments(videoId),
+                    ]);
+                    if (cancelled) return;
+                    setVideo(videoData);
+                    setSegments(segmentsData);
+                    setRetranscribeStatus('Transcript updated');
+                    setRetranscribeJobId(null);
+                    setIsRetranscribing(false);
+                } else if (job.status === 'error') {
+                    setRetranscribeStatus(`Re-transcription failed: ${job.error_message ?? 'unknown error'}`);
+                    setRetranscribeJobId(null);
+                    setIsRetranscribing(false);
+                }
+            } catch (err) {
+                console.error('Failed to poll re-transcription job:', err);
+            }
+        }, 3000);
+        return () => {
+            cancelled = true;
+            clearInterval(interval);
+        };
+    }, [retranscribeJobId, videoId]);
 
     // Save title on Enter, cancel on Escape
     const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -259,13 +294,14 @@ export default function VideoDetailPage() {
                         </button>
                         {isSettingsOpen && (
                             <div className="absolute right-0 top-full z-10 mt-1 w-64 rounded-lg border border-zinc-200 bg-white p-3 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
-                                <p className="mb-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">Re-transcribe</p>
+                                <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Re-transcribe</p>
+                                <p className="mb-2 text-xs text-zinc-400 dark:text-zinc-500">Replaces the current transcript, including any edits.</p>
                                 <button
                                     onClick={handleRetranscribe}
                                     disabled={isRetranscribing}
                                     className="rounded border border-zinc-300 px-2 py-1 text-xs text-zinc-600 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-500 dark:hover:text-zinc-200 disabled:opacity-50"
                                 >
-                                    {isRetranscribing ? 'Queuing…' : 'Run'}
+                                    {isRetranscribing ? (retranscribeJobId === null ? 'Queuing…' : 'Running…') : 'Run'}
                                 </button>
                                 {retranscribeStatus && (
                                     <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500">{retranscribeStatus}</p>

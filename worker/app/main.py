@@ -43,6 +43,17 @@ def _startup_recovery() -> None:
         if reindex_jobs:
             logger.info("Startup: reset %d incomplete reindex job(s) to pending", len(reindex_jobs))
 
+        retranscribe_jobs = db.query(models.RetranscribeJob).filter(
+            models.RetranscribeJob.status == "processing"
+        ).all()
+        for job in retranscribe_jobs:
+            job.status = "pending"
+            job.started_at = None
+            job.finished_at = None
+        db.commit()
+        if retranscribe_jobs:
+            logger.info("Startup: reset %d incomplete re-transcribe job(s) to pending", len(retranscribe_jobs))
+
         rag_jobs = db.query(models.RagJob).filter(
             models.RagJob.status.in_(["chunking", "embedding"])
         ).all()
@@ -73,6 +84,26 @@ def _process_pending_jobs() -> int:
 
     for job_id in job_ids:
         process_job(job_id)
+
+    return len(job_ids)
+
+
+def _process_pending_retranscribe_jobs() -> int:
+    from app.services.scanner import process_retranscribe_job
+
+    db = SessionLocal()
+    try:
+        job_ids = [
+            r[0] for r in db.query(models.RetranscribeJob.id)
+            .filter(models.RetranscribeJob.status == "pending")
+            .order_by(models.RetranscribeJob.id.asc())
+            .all()
+        ]
+    finally:
+        db.close()
+
+    for job_id in job_ids:
+        process_retranscribe_job(job_id)
 
     return len(job_ids)
 
@@ -190,6 +221,14 @@ if __name__ == "__main__":
     _startup_recovery()
 
     while True:
+        # User-triggered re-transcriptions run before bulk scan jobs.
+        try:
+            retranscribe_count = _process_pending_retranscribe_jobs()
+            if retranscribe_count:
+                logger.info("Processed %d re-transcribe job(s)", retranscribe_count)
+        except Exception:
+            logger.exception("Unexpected error in re-transcribe job loop")
+
         try:
             scan_count = _process_pending_jobs()
             if scan_count:
