@@ -2,10 +2,15 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import VideoCard from '@/components/VideoCard';
+import TagChip from '@/components/TagChip';
+import TagManagerModal from '@/components/TagManagerModal';
+import BulkTagPopover from '@/components/BulkTagPopover';
 import { getVideos, getScanStatus, triggerScan, concatenateVideos } from '@/lib/api';
-import type { Video } from '@/lib/types';
+import type { Tag, Video } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
-import { PencilIcon, SearchIcon } from 'lucide-react';
+import { FunnelIcon, PencilIcon, SearchIcon, TagIcon } from 'lucide-react';
+import { SimpleTooltip } from '@/components/simple-tooltip';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -34,6 +39,8 @@ export default function Home() {
     const [error, setError] = useState<string | null>(null);
     const [backendDown, setBackendDown] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [activeTagIds, setActiveTagIds] = useState<Set<number>>(new Set());
+    const [showFilters, setShowFilters] = useState(false);
     const [scanning, setScanning] = useState(false);
     const [scanMessage, setScanMessage] = useState<string | null>(null);
     const [scanActive, setScanActive] = useState(false);
@@ -45,6 +52,7 @@ export default function Home() {
     const [joinTitle, setJoinTitle] = useState('');
     const [isJoining, setIsJoining] = useState(false);
     const [joinError, setJoinError] = useState<string | null>(null);
+    const [showTagManager, setShowTagManager] = useState(false);
 
     async function fetchVideos() {
         try {
@@ -140,6 +148,16 @@ export default function Home() {
         });
     }
 
+    const selectedVideos = useMemo(
+        () => videos.filter(v => selectedIds.has(v.id)),
+        [videos, selectedIds],
+    );
+
+    function mergeUpdatedVideos(updated: Video[]) {
+        const byId = new Map(updated.map(v => [v.id, v]));
+        setVideos(prev => prev.map(v => byId.get(v.id) ?? v));
+    }
+
     const joinOrderedVideos = useMemo(() => {
         const selectionOrder = [...selectedIds];
         return [...videos]
@@ -179,15 +197,47 @@ export default function Home() {
         }
     }
 
+    // Tags currently in use, with how many loaded videos carry each one.
+    const tagCounts = useMemo(() => {
+        const counts = new Map<number, { tag: Tag; count: number }>();
+        for (const video of videos) {
+            for (const tag of video.tags) {
+                const entry = counts.get(tag.id);
+                if (entry) entry.count += 1;
+                else counts.set(tag.id, { tag, count: 1 });
+            }
+        }
+        return [...counts.values()].sort((a, b) =>
+            a.tag.name.localeCompare(b.tag.name, undefined, { sensitivity: 'base' })
+        );
+    }, [videos]);
+
+    function toggleTagFilter(id: number) {
+        setActiveTagIds(prev => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    }
+
     const filteredVideos = useMemo(() => {
-        if (!searchQuery.trim()) return videos;
+        // Ignore filters for tags that no longer exist on any video (e.g. after a refresh).
+        const tagFilter = [...activeTagIds].filter(id => tagCounts.some(t => t.tag.id === id));
+        const byTag = tagFilter.length === 0
+            ? videos
+            : videos.filter((video) => tagFilter.every(id => video.tags.some(t => t.id === id)));
+
+        if (!searchQuery.trim()) return byTag;
 
         const query = searchQuery.toLowerCase();
-        return videos.filter((video) => {
+        return byTag.filter((video) => {
             const searchableText = [
                 video.filename,
+                video.title,
                 video.transcript_text,
                 video.recorded_at,
+                ...video.tags.map(t => t.name),
             ]
                 .filter(Boolean)
                 .join(' ')
@@ -195,15 +245,19 @@ export default function Home() {
 
             return searchableText.includes(query);
         });
-    }, [videos, searchQuery]);
+    }, [videos, searchQuery, activeTagIds, tagCounts]);
+
+    const hasActiveTagFilter = tagCounts.some(t => activeTagIds.has(t.tag.id));
+    const filterButtonLabel =
+        (showFilters ? 'Hide tag filters' : 'Show tag filters') + (hasActiveTagFilter ? ' (filter on)' : '');
 
     return (
         <div className="flex flex-col">
             {/* Search bar + toolbar */}
             <div className="sticky top-0 z-10 bg-background">
                 <div className="flex h-14 items-center gap-3 px-4 pt-2 sm:px-6 lg:px-8">
-                    <div className="w-full max-w-xl">
-                        <div className="relative">
+                    <div className="flex w-full max-w-xl items-center gap-2">
+                        <div className="relative flex-1">
                             <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
                                 type="search"
@@ -214,12 +268,46 @@ export default function Home() {
                                 className="h-9 pl-9"
                             />
                         </div>
+                        {tagCounts.length > 0 && (
+                            <SimpleTooltip label={filterButtonLabel}>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-lg"
+                                    onClick={() => setShowFilters(v => !v)}
+                                    aria-label={filterButtonLabel}
+                                    aria-expanded={showFilters}
+                                    aria-controls="tag-filter-row"
+                                    className={cn(
+                                        // Background on hover only, not while the row is open (ghost adds one for aria-expanded).
+                                        'aria-expanded:bg-transparent aria-expanded:hover:bg-muted dark:aria-expanded:hover:bg-muted/50',
+                                        // Colored whenever a tag filter is narrowing the grid, even with the row hidden.
+                                        hasActiveTagFilter
+                                            ? 'text-blue-600 hover:text-blue-700 aria-expanded:text-blue-600 dark:text-blue-400 dark:hover:text-blue-300 dark:aria-expanded:text-blue-400'
+                                            : showFilters ? 'text-foreground' : 'text-muted-foreground',
+                                    )}
+                                >
+                                    <FunnelIcon fill={hasActiveTagFilter ? 'currentColor' : 'none'} />
+                                </Button>
+                            </SimpleTooltip>
+                        )}
                     </div>
 
                     <div className="ml-auto flex shrink-0 items-center gap-2">
+                        {editMode && (
+                            <BulkTagPopover videos={selectedVideos} onUpdated={mergeUpdatedVideos} />
+                        )}
                         {editMode && selectedIds.size >= 2 && (
                             <Button onClick={openJoinModal}>
                                 Join {selectedIds.size} videos
+                            </Button>
+                        )}
+                        {!editMode && (
+                            <Button
+                                variant="outline"
+                                onClick={() => setShowTagManager(true)}
+                            >
+                                <TagIcon data-icon="inline-start" />
+                                Tags
                             </Button>
                         )}
                         {editMode ? (
@@ -240,6 +328,31 @@ export default function Home() {
                         )}
                     </div>
                 </div>
+
+                {showFilters && tagCounts.length > 0 && (
+                    <div id="tag-filter-row" className="flex flex-wrap items-center gap-1.5 px-4 pb-1 pt-2 sm:px-6 lg:px-8">
+                        {tagCounts.map(({ tag, count }) => (
+                            <TagChip
+                                key={tag.id}
+                                name={tag.name}
+                                color={tag.color}
+                                count={count}
+                                active={activeTagIds.has(tag.id)}
+                                onClick={() => toggleTagFilter(tag.id)}
+                            />
+                        ))}
+                        {hasActiveTagFilter && (
+                            <Button
+                                variant="ghost"
+                                size="xs"
+                                onClick={() => setActiveTagIds(new Set())}
+                                className="ml-1 text-muted-foreground"
+                            >
+                                Clear
+                            </Button>
+                        )}
+                    </div>
+                )}
             </div>
 
             <main className="flex-1">
@@ -285,9 +398,11 @@ export default function Home() {
                     {!loading && !error && !backendDown && filteredVideos.length === 0 && (
                         <div className="flex min-h-64 items-center justify-center">
                             <div className="max-w-md text-center">
-                                {searchQuery ? (
+                                {searchQuery || hasActiveTagFilter ? (
                                     <p className="text-sm text-zinc-400 dark:text-zinc-500">
-                                        No videos match &ldquo;{searchQuery}&rdquo;.
+                                        {searchQuery
+                                            ? <>No videos match &ldquo;{searchQuery}&rdquo;{hasActiveTagFilter && ' with the selected tags'}.</>
+                                            : 'No videos have all of the selected tags.'}
                                     </p>
                                 ) : (
                                     <>
@@ -317,6 +432,7 @@ export default function Home() {
                                 <p className="text-xs text-zinc-400 dark:text-zinc-500">
                                     {filteredVideos.length} {filteredVideos.length === 1 ? 'video' : 'videos'}
                                     {searchQuery && ` matching "${searchQuery}"`}
+                                    {hasActiveTagFilter && ` tagged ${tagCounts.filter(t => activeTagIds.has(t.tag.id)).map(t => t.tag.name).join(' + ')}`}
                                     {editMode && selectedIds.size > 0 && ` · ${selectedIds.size} selected`}
                                 </p>
                             </div>
@@ -416,6 +532,15 @@ export default function Home() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <TagManagerModal
+                open={showTagManager}
+                onClose={(changed) => {
+                    setShowTagManager(false);
+                    // Renames and deletes change the tags shown on cards and in the filter row.
+                    if (changed) getVideos().then(setVideos).catch((err) => console.error('Failed to refresh videos:', err));
+                }}
+            />
         </div>
     );
 }

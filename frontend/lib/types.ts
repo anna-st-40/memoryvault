@@ -3,6 +3,17 @@
  * Based on backend/schemas.py and backend/models.py
  */
 
+export interface Tag {
+    id: number;
+    name: string;
+    /** Palette key, see lib/tag-colors.ts */
+    color: string;
+}
+
+export interface TagWithCount extends Tag {
+    video_count: number;
+}
+
 export interface Video {
     id: number;
     path: string;
@@ -13,6 +24,7 @@ export interface Video {
     transcript_text: string | null;
     thumbnail_path: string | null;
     transcript_status: 'ready' | 'processing' | 'failed';
+    tags: Tag[];
     created_at: string;
     updated_at: string | null;
 }
