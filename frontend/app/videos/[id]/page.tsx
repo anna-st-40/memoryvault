@@ -367,9 +367,18 @@ export default function VideoDetailPage() {
                                 ) : (
                                     <>
                                         <p className="text-sm text-zinc-400 dark:text-zinc-500">Transcription failed.</p>
-                                        <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
-                                            You can retry with Re-transcribe in video settings.
-                                        </p>
+                                        <Button
+                                            variant="outline"
+                                            size="xs"
+                                            onClick={handleRetranscribe}
+                                            disabled={isRetranscribing}
+                                            className="mt-3"
+                                        >
+                                            {isRetranscribing ? 'Retrying…' : 'Retry'}
+                                        </Button>
+                                        {retranscribeStatus && !isRetranscribing && (
+                                            <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500">{retranscribeStatus}</p>
+                                        )}
                                     </>
                                 )}
                             </div>
