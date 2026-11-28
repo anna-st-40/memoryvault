@@ -14,9 +14,11 @@ interface TagChipProps {
     onClick?: () => void;
     onRemove?: () => void;
     disabled?: boolean;
+    /** Render as a plain outline chip, without the tag's color. */
+    plain?: boolean;
 }
 
-export default function TagChip({ name, color, count, active, size = 'md', onClick, onRemove, disabled }: TagChipProps) {
+export default function TagChip({ name, color, count, active, size = 'md', onClick, onRemove, disabled, plain }: TagChipProps) {
     const className = cn(
         'max-w-full',
         size === 'sm' && 'h-4.5 px-1.5 text-[11px]',
@@ -25,15 +27,17 @@ export default function TagChip({ name, color, count, active, size = 'md', onCli
     );
 
     // Selected filter chips keep the primary style; the dot still shows the tag's color.
-    const style = active ? undefined : tagChipStyle(color);
+    const style = active || plain ? undefined : tagChipStyle(color);
 
     const label = (
         <>
-            <span
-                aria-hidden
-                className={cn('shrink-0 rounded-full', size === 'sm' ? 'size-1.5' : 'size-2')}
-                style={{ backgroundColor: tagColor(color).hex }}
-            />
+            {!plain && (
+                <span
+                    aria-hidden
+                    className={cn('shrink-0 rounded-full', size === 'sm' ? 'size-1.5' : 'size-2')}
+                    style={{ backgroundColor: tagColor(color).hex }}
+                />
+            )}
             <span className="truncate">{name}</span>
             {count !== undefined && (
                 <span className={active ? 'opacity-70' : 'text-muted-foreground'}>{count}</span>

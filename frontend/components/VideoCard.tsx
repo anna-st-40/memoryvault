@@ -12,6 +12,8 @@ interface VideoCardProps {
     editMode?: boolean;
     selected?: boolean;
     onToggleSelect?: () => void;
+    showTags?: boolean;
+    showTagColors?: boolean;
 }
 
 function formatDuration(seconds: number | null): string {
@@ -55,7 +57,15 @@ function highlightQuery(text: string, query?: string): React.ReactNode {
     );
 }
 
-export default function VideoCard({ video, searchQuery, editMode, selected, onToggleSelect }: VideoCardProps) {
+export default function VideoCard({
+    video,
+    searchQuery,
+    editMode,
+    selected,
+    onToggleSelect,
+    showTags = true,
+    showTagColors = true,
+}: VideoCardProps) {
     const excerpt = getTranscriptExcerpt(video.transcript_text, searchQuery);
     const thumbnailUrl = video.id ? `/api/thumbnails/${video.id}.jpg` : null;
 
@@ -122,10 +132,10 @@ export default function VideoCard({ video, searchQuery, editMode, selected, onTo
                         {highlightQuery(excerpt, searchQuery)}
                     </p>
                 )}
-                {video.tags.length > 0 && (
+                {showTags && video.tags.length > 0 && (
                     <div className="mt-auto flex flex-wrap gap-1 pt-3">
                         {video.tags.map((tag) => (
-                            <TagChip key={tag.id} name={tag.name} color={tag.color} size="sm" />
+                            <TagChip key={tag.id} name={tag.name} color={tag.color} size="sm" plain={!showTagColors} />
                         ))}
                     </div>
                 )}

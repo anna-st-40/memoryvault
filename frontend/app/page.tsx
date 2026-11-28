@@ -8,7 +8,15 @@ import BulkTagPopover from '@/components/BulkTagPopover';
 import { getVideos, getScanStatus, triggerScan, concatenateVideos } from '@/lib/api';
 import type { Tag, Video } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
-import { FunnelIcon, PencilIcon, SearchIcon, TagIcon } from 'lucide-react';
+import { EllipsisIcon, FunnelIcon, PencilIcon, SearchIcon, TagIcon } from 'lucide-react';
+import { useGridViewPrefs } from '@/lib/view-prefs';
+import {
+    DropdownMenu,
+    DropdownMenuCheckboxItem,
+    DropdownMenuContent,
+    DropdownMenuLabel,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { SimpleTooltip } from '@/components/simple-tooltip';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -53,6 +61,7 @@ export default function Home() {
     const [isJoining, setIsJoining] = useState(false);
     const [joinError, setJoinError] = useState<string | null>(null);
     const [showTagManager, setShowTagManager] = useState(false);
+    const [viewPrefs, setViewPrefs] = useGridViewPrefs();
 
     async function fetchVideos() {
         try {
@@ -326,6 +335,32 @@ export default function Home() {
                                 Edit
                             </Button>
                         )}
+                        <DropdownMenu>
+                            <SimpleTooltip label="View options">
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="icon" aria-label="View options">
+                                        <EllipsisIcon />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                            </SimpleTooltip>
+                            <DropdownMenuContent align="end" className="w-44">
+                                <DropdownMenuLabel>View</DropdownMenuLabel>
+                                <DropdownMenuCheckboxItem
+                                    checked={viewPrefs.showTags}
+                                    onCheckedChange={(checked) => setViewPrefs({ showTags: checked })}
+                                    onSelect={(e) => e.preventDefault()}
+                                >
+                                    Show tags
+                                </DropdownMenuCheckboxItem>
+                                <DropdownMenuCheckboxItem
+                                    checked={viewPrefs.showTagColors}
+                                    onCheckedChange={(checked) => setViewPrefs({ showTagColors: checked })}
+                                    onSelect={(e) => e.preventDefault()}
+                                >
+                                    Show tag colors
+                                </DropdownMenuCheckboxItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
                 </div>
 
@@ -338,6 +373,7 @@ export default function Home() {
                                 color={tag.color}
                                 count={count}
                                 active={activeTagIds.has(tag.id)}
+                                plain={!viewPrefs.showTagColors}
                                 onClick={() => toggleTagFilter(tag.id)}
                             />
                         ))}
@@ -446,6 +482,8 @@ export default function Home() {
                                         editMode={editMode}
                                         selected={selectedIds.has(video.id)}
                                         onToggleSelect={() => toggleSelect(video.id)}
+                                        showTags={viewPrefs.showTags}
+                                        showTagColors={viewPrefs.showTagColors}
                                     />
                                 ))}
                             </div>
