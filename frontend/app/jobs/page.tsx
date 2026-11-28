@@ -81,7 +81,7 @@ export default function JobsPage() {
     const loadScan = useCallback(async () => {
         setLoading(true);
         try {
-            const statusParam = filter === 'active' ? 'processing' : filter === 'error' ? 'error' : undefined;
+            const statusParam = filter === 'active' ? 'pending,processing' : filter === 'error' ? 'error' : undefined;
             const [jobsData, summaryData] = await Promise.all([
                 getScanJobs({ status: statusParam, limit: 50 }),
                 getScanStatus(),

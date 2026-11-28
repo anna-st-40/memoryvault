@@ -672,7 +672,8 @@ def list_scan_jobs(
 ):
     query = db.query(models.ScanJob)
     if status:
-        query = query.filter(models.ScanJob.status == status)
+        statuses = [s.strip() for s in status.split(",") if s.strip()]
+        query = query.filter(models.ScanJob.status.in_(statuses))
     return query.order_by(models.ScanJob.enqueued_at.desc()).offset(skip).limit(limit).all()
 
 
