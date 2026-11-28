@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { Video } from '@/lib/types';
 import TagChip from '@/components/TagChip';
 import { formatRecordedAt } from '@/lib/dates';
-import { CheckIcon, CircleAlertIcon, CirclePlayIcon, Loader2Icon } from 'lucide-react';
+import { CheckIcon, CircleAlertIcon, CirclePlayIcon, ClockIcon, Loader2Icon } from 'lucide-react';
 
 interface VideoCardProps {
     video: Video;
@@ -121,6 +121,11 @@ export default function VideoCard({
                     <p className="flex min-h-[2lh] items-start gap-1.5 text-xs italic text-zinc-400 dark:text-zinc-500">
                         <Loader2Icon className="mt-px h-3.5 w-3.5 shrink-0 animate-spin" />
                         Transcribing…
+                    </p>
+                ) : video.transcript_status === 'queued' ? (
+                    <p className="flex min-h-[2lh] items-start gap-1.5 text-xs italic text-zinc-400 dark:text-zinc-500">
+                        <ClockIcon className="mt-px h-3.5 w-3.5 shrink-0" />
+                        Waiting to transcribe
                     </p>
                 ) : video.transcript_status === 'failed' ? (
                     <p className="flex min-h-[2lh] items-start gap-1.5 text-xs text-red-600 dark:text-red-400">

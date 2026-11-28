@@ -15,7 +15,11 @@ function statusBadge(status: string) {
     switch (status) {
         case 'pending':
             return <span className={`${base} bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400`}>pending</span>;
+        case 'queued':
+            return <span className={`${base} bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300`}>queued</span>;
         case 'processing':
+        case 'ingesting':
+        case 'transcribing':
         case 'chunking':
             return <span className={`${base} bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300`}>{status}</span>;
         case 'embedding':
@@ -31,28 +35,109 @@ function statusBadge(status: string) {
     }
 }
 
+/** Parse a backend timestamp; SQLite drops the offset, and the stored times are UTC. */
+function parseUtc(iso: string): number {
+    return new Date(/[Z+]|-\d{2}:\d{2}$/.test(iso) ? iso : iso + 'Z').getTime();
+}
+
 function formatTime(iso: string | null): string {
     if (!iso) return '—';
-    const utc = /[Z+]|-\d{2}:\d{2}$/.test(iso) ? iso : iso + 'Z';
-    return new Date(utc).toLocaleString(undefined, {
+    return new Date(parseUtc(iso)).toLocaleString(undefined, {
         month: 'short', day: 'numeric',
         hour: '2-digit', minute: '2-digit',
     });
 }
 
+function formatMs(ms: number): string {
+    ms = Math.max(0, ms);
+    if (ms < 1000) return `${ms}ms`;
+    const s = Math.round(ms / 1000);
+    if (s < 60) return `${s}s`;
+    if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
+    return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}
+
 function formatDuration(startedAt: string | null, finishedAt: string | null): string {
     if (!startedAt || !finishedAt) return '—';
-    const ms = new Date(finishedAt).getTime() - new Date(startedAt).getTime();
+    const ms = parseUtc(finishedAt) - parseUtc(startedAt);
     if (ms < 1000) return `${ms}ms`;
     const s = Math.round(ms / 1000);
     if (s < 60) return `${s}s`;
     return `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
+/** Where a stage ends: a timestamp, still running (measured up to `now`), or unknown. */
+type StageEnd = string | 'running' | null;
+
+interface Stage {
+    key: string;
+    label: string;
+    hint: string;
+    start: (job: ScanJob) => string | null;
+    end: (job: ScanJob) => StageEnd;
+}
+
+// Jobs that ended during ingest (duplicates, ingest errors) have no ingested_at;
+// their ingest stage ends at finished_at.
+const SCAN_STAGES: Stage[] = [
+    {
+        key: 'ingest',
+        label: 'Ingest',
+        hint: 'Copy check, hash, remux/move, thumbnail',
+        start: (j) => j.started_at,
+        end: (j) =>
+            j.ingested_at ??
+            (j.status === 'ingesting'
+                ? 'running'
+                : (j.status === 'duplicate' || j.status === 'error') && !j.transcribe_started_at
+                  ? j.finished_at
+                  : null),
+    },
+    {
+        key: 'wait',
+        label: 'Queued',
+        hint: 'Waiting for the transcriber',
+        start: (j) => j.ingested_at,
+        end: (j) => j.transcribe_started_at ?? (j.status === 'queued' ? 'running' : null),
+    },
+    {
+        key: 'transcribe',
+        label: 'Transcribe',
+        hint: 'WhisperX transcription',
+        start: (j) => j.transcribe_started_at,
+        end: (j) => j.finished_at ?? (j.status === 'transcribing' ? 'running' : null),
+    },
+    {
+        key: 'total',
+        label: 'Total',
+        hint: 'Start of ingest to finish',
+        start: (j) => j.started_at,
+        end: (j) => j.finished_at ?? (SCAN_RUNNING_OR_QUEUED.has(j.status) ? 'running' : null),
+    },
+];
+
+const SCAN_RUNNING_OR_QUEUED = new Set(['ingesting', 'queued', 'transcribing']);
+
+function StageTime({ job, stage, now }: { job: ScanJob; stage: Stage; now: number }) {
+    const start = stage.start(job);
+    const end = stage.end(job);
+    if (!start || !end) return <span className="text-zinc-300 dark:text-zinc-600">—</span>;
+    if (end === 'running') {
+        return (
+            <span className="text-blue-600 dark:text-blue-400" title="In progress (as of last refresh)">
+                {formatMs(now - parseUtc(start))}…
+            </span>
+        );
+    }
+    return <span className="tabular-nums">{formatMs(parseUtc(end) - parseUtc(start))}</span>;
+}
+
 function basename(path: string): string {
     return path.split('/').pop() ?? path;
 }
 
+const SCAN_ACTIVE_STATUSES = 'pending,ingesting,queued,transcribing';
+const SCAN_RUNNING_STATUSES = new Set(['ingesting', 'transcribing']);
 const RAG_ACTIVE_STATUSES = new Set(['pending', 'chunking', 'embedding']);
 const TRANSCRIBE_ACTIVE_STATUSES = new Set(['pending', 'processing']);
 
@@ -66,6 +151,7 @@ export default function JobsPage() {
     const [loading, setLoading] = useState(true);
     const [retryState, setRetryState] = useState<'idle' | 'loading' | 'done'>('idle');
     const [deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
+    const [loadedAt, setLoadedAt] = useState(0);
 
     // RAG state
     const [ragJobs, setRagJobs] = useState<RagJobStatus[]>([]);
@@ -81,13 +167,14 @@ export default function JobsPage() {
     const loadScan = useCallback(async () => {
         setLoading(true);
         try {
-            const statusParam = filter === 'active' ? 'pending,processing' : filter === 'error' ? 'error' : undefined;
+            const statusParam = filter === 'active' ? SCAN_ACTIVE_STATUSES : filter === 'error' ? 'error' : undefined;
             const [jobsData, summaryData] = await Promise.all([
                 getScanJobs({ status: statusParam, limit: 50 }),
                 getScanStatus(),
             ]);
             setJobs(jobsData);
             setSummary(summaryData);
+            setLoadedAt(Date.now());
         } finally {
             setLoading(false);
         }
@@ -242,10 +329,12 @@ export default function JobsPage() {
                     <>
                         {/* Scan summary cards */}
                         {summary && (
-                            <div className="grid grid-cols-5 gap-3">
+                            <div className="grid grid-cols-4 gap-3 lg:grid-cols-7">
                                 {[
                                     { label: 'Pending', value: summary.pending, color: 'text-zinc-600 dark:text-zinc-400' },
-                                    { label: 'Processing', value: summary.processing, color: 'text-blue-600 dark:text-blue-400' },
+                                    { label: 'Ingesting', value: summary.ingesting, color: 'text-blue-600 dark:text-blue-400' },
+                                    { label: 'Queued', value: summary.queued, color: 'text-sky-600 dark:text-sky-400' },
+                                    { label: 'Transcribing', value: summary.transcribing, color: 'text-blue-600 dark:text-blue-400' },
                                     { label: 'Done', value: summary.done, color: 'text-green-600 dark:text-green-400' },
                                     { label: 'Duplicates', value: summary.duplicate, color: 'text-amber-600 dark:text-amber-400' },
                                     { label: 'Errors', value: summary.error, color: 'text-red-600 dark:text-red-400' },
@@ -295,7 +384,13 @@ export default function JobsPage() {
                                             <th className="px-4 py-2.5 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400">File</th>
                                             <th className="px-4 py-2.5 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400">Status</th>
                                             <th className="px-4 py-2.5 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400">Enqueued</th>
-                                            <th className="px-4 py-2.5 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400">Duration</th>
+                                            {SCAN_STAGES.map((stage) => (
+                                                <th key={stage.key} className="px-4 py-2.5 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                                                    <SimpleTooltip label={stage.hint}>
+                                                        <span className="cursor-default">{stage.label}</span>
+                                                    </SimpleTooltip>
+                                                </th>
+                                            ))}
                                             <th className="px-4 py-2.5" />
                                         </tr>
                                     </thead>
@@ -310,14 +405,18 @@ export default function JobsPage() {
                                                     </td>
                                                     <td className="px-4 py-3">{statusBadge(job.status)}</td>
                                                     <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400">{formatTime(job.enqueued_at)}</td>
-                                                    <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400">{formatDuration(job.started_at, job.finished_at)}</td>
+                                                    {SCAN_STAGES.map((stage) => (
+                                                        <td key={stage.key} className="whitespace-nowrap px-4 py-3 text-zinc-500 dark:text-zinc-400">
+                                                            <StageTime job={job} stage={stage} now={loadedAt} />
+                                                        </td>
+                                                    ))}
                                                     <td className="px-4 py-3">
                                                         <SimpleTooltip label="Delete job">
                                                             <Button
                                                                 variant="ghost"
                                                                 size="icon-xs"
                                                                 onClick={() => handleDelete(job.id)}
-                                                                disabled={job.status === 'processing' || deletingIds.has(job.id)}
+                                                                disabled={SCAN_RUNNING_STATUSES.has(job.status) || deletingIds.has(job.id)}
                                                                 aria-label="Delete job"
                                                                 className="text-muted-foreground hover:text-red-500 disabled:opacity-30 dark:hover:text-red-400"
                                                             >
@@ -328,7 +427,7 @@ export default function JobsPage() {
                                                 </tr>
                                                 {job.status === 'error' && job.error_message && (
                                                     <tr className="bg-red-50 dark:bg-red-950/20">
-                                                        <td colSpan={5} className="px-4 py-2">
+                                                        <td colSpan={4 + SCAN_STAGES.length} className="px-4 py-2">
                                                             <p className="text-xs text-red-600 dark:text-red-400">{job.error_message}</p>
                                                         </td>
                                                     </tr>

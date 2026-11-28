@@ -13,6 +13,8 @@ logger = logging.getLogger(__name__)
 # (table, column, column definition used in ALTER TABLE ... ADD COLUMN)
 _ADDED_COLUMNS: list[tuple[str, str, str]] = [
     ("tags", "color", "VARCHAR NOT NULL DEFAULT 'grey'"),
+    ("scan_jobs", "ingested_at", "DATETIME"),
+    ("scan_jobs", "transcribe_started_at", "DATETIME"),
 ]
 
 

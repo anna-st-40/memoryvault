@@ -23,7 +23,8 @@ export interface Video {
     duration_sec: number | null;
     transcript_text: string | null;
     thumbnail_path: string | null;
-    transcript_status: 'ready' | 'processing' | 'failed';
+    /** 'queued': in the library, waiting its turn; 'processing': being transcribed now. */
+    transcript_status: 'ready' | 'queued' | 'processing' | 'failed';
     tags: Tag[];
     created_at: string;
     updated_at: string | null;
@@ -98,14 +99,23 @@ export interface ScanJob {
     error_message: string | null;
     video_id: number | null;
     enqueued_at: string;
+    /** Ingest: started_at → ingested_at. */
     started_at: string | null;
+    /** Waiting for transcription: ingested_at → transcribe_started_at. */
+    ingested_at: string | null;
+    /** Transcription: transcribe_started_at → finished_at. */
+    transcribe_started_at: string | null;
     finished_at: string | null;
 }
 
 export interface ScanSummary {
     total: number;
+    /** pending + ingesting + queued + transcribing */
+    active: number;
     pending: number;
-    processing: number;
+    ingesting: number;
+    queued: number;
+    transcribing: number;
     done: number;
     duplicate: number;
     error: number;
