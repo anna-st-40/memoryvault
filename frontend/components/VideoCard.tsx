@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { Video } from '@/lib/types';
 import TagChip from '@/components/TagChip';
 import { formatRecordedAt } from '@/lib/dates';
-import { CheckIcon, CirclePlayIcon } from 'lucide-react';
+import { CheckIcon, CircleAlertIcon, CirclePlayIcon, Loader2Icon } from 'lucide-react';
 
 interface VideoCardProps {
     video: Video;
@@ -56,10 +56,7 @@ function highlightQuery(text: string, query?: string): React.ReactNode {
 }
 
 export default function VideoCard({ video, searchQuery, editMode, selected, onToggleSelect }: VideoCardProps) {
-    const excerpt =
-        video.transcript_status === 'processing' ? 'Transcript still processing…'
-        : video.transcript_status === 'failed' ? 'Transcription failed'
-        : getTranscriptExcerpt(video.transcript_text, searchQuery);
+    const excerpt = getTranscriptExcerpt(video.transcript_text, searchQuery);
     const thumbnailUrl = video.id ? `/api/thumbnails/${video.id}.jpg` : null;
 
     const borderClass = editMode && selected
@@ -67,7 +64,7 @@ export default function VideoCard({ video, searchQuery, editMode, selected, onTo
         : 'border-zinc-200 hover:border-zinc-400 dark:border-zinc-800 dark:hover:border-zinc-600';
 
     const cardContent = (
-        <div className={`group overflow-hidden rounded-lg border bg-white transition-colors dark:bg-zinc-900 ${borderClass}`}>
+        <div className={`group flex h-full flex-col overflow-hidden rounded-lg border bg-white transition-colors dark:bg-zinc-900 ${borderClass}`}>
             {/* Thumbnail */}
             <div className="relative aspect-video w-full overflow-hidden bg-zinc-100 dark:bg-zinc-800">
                 {editMode && (
@@ -103,18 +100,30 @@ export default function VideoCard({ video, searchQuery, editMode, selected, onTo
             </div>
 
             {/* Content */}
-            <div className="p-4">
+            <div className="flex flex-1 flex-col p-4">
                 <h3 className="mb-1 line-clamp-1 text-sm font-medium text-zinc-900 dark:text-zinc-50">
                     {video.title ?? video.filename}
                 </h3>
                 <p className="mb-3 text-xs text-zinc-400 dark:text-zinc-500">
                     {formatRecordedAt(video.recorded_at)}
                 </p>
-                <p className="line-clamp-2 text-xs text-zinc-500 dark:text-zinc-400">
-                    {highlightQuery(excerpt, searchQuery)}
-                </p>
+                {video.transcript_status === 'processing' ? (
+                    <p className="flex min-h-[2lh] items-start gap-1.5 text-xs italic text-zinc-400 dark:text-zinc-500">
+                        <Loader2Icon className="mt-px h-3.5 w-3.5 shrink-0 animate-spin" />
+                        Transcribing…
+                    </p>
+                ) : video.transcript_status === 'failed' ? (
+                    <p className="flex min-h-[2lh] items-start gap-1.5 text-xs text-red-600 dark:text-red-400">
+                        <CircleAlertIcon className="mt-px h-3.5 w-3.5 shrink-0" />
+                        Transcription failed
+                    </p>
+                ) : (
+                    <p className="line-clamp-2 min-h-[2lh] text-xs text-zinc-500 dark:text-zinc-400">
+                        {highlightQuery(excerpt, searchQuery)}
+                    </p>
+                )}
                 {video.tags.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-1">
+                    <div className="mt-auto flex flex-wrap gap-1 pt-3">
                         {video.tags.map((tag) => (
                             <TagChip key={tag.id} name={tag.name} color={tag.color} size="sm" />
                         ))}
@@ -126,7 +135,7 @@ export default function VideoCard({ video, searchQuery, editMode, selected, onTo
 
     if (editMode) {
         return (
-            <div className="cursor-pointer" onClick={onToggleSelect}>
+            <div className="h-full cursor-pointer" onClick={onToggleSelect}>
                 {cardContent}
             </div>
         );
@@ -135,6 +144,7 @@ export default function VideoCard({ video, searchQuery, editMode, selected, onTo
     return (
         <Link
             href={`/videos/${video.id}`}
+            className="block h-full"
             onClick={() => {
                 const el = document.getElementById('main-scroll');
                 if (el) sessionStorage.setItem('homeScrollY', String(el.scrollTop));
