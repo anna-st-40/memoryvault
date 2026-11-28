@@ -4,6 +4,9 @@ import { useState } from 'react';
 import { askMemories } from '@/lib/api';
 import type { RagAnswer } from '@/lib/types';
 import CitationCard from './CitationCard';
+import { Loader2Icon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 export default function AskPanel() {
     const [query, setQuery] = useState('');
@@ -45,31 +48,29 @@ export default function AskPanel() {
         <div className="flex flex-col gap-6">
             {/* Input */}
             <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row">
-                <input
+                <Input
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Ask something about your memories…"
-                    className="flex-1 rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:ring-zinc-400"
+                    aria-label="Question"
+                    className="h-10 flex-1 px-4"
                     disabled={loading}
                 />
-                <button
+                <Button
                     type="submit"
                     disabled={loading || !query.trim()}
-                    className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                    className="h-10 px-5"
                 >
                     {loading ? (
                         <>
-                            <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                            </svg>
+                            <Loader2Icon className="animate-spin" />
                             Thinking…
                         </>
                     ) : (
                         'Ask'
                     )}
-                </button>
+                </Button>
             </form>
 
             {/* Error */}

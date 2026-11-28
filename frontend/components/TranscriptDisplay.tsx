@@ -14,6 +14,10 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { Loader2Icon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { SimpleTooltip } from '@/components/simple-tooltip';
 
 interface TranscriptDisplayProps {
     segments: TranscriptSegment[];
@@ -140,28 +144,20 @@ function TranscriptSegmentItem({
             {/* Text content */}
             {isEditing ? (
                 <div className="flex-1 space-y-2">
-                    <textarea
+                    <Textarea
                         ref={textareaRef}
                         value={editedText}
                         onChange={(e) => setEditedText(e.target.value)}
-                        className="w-full rounded border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-50 dark:focus:border-zinc-500"
+                        aria-label="Transcript text"
                         rows={3}
                     />
                     <div className="flex gap-2">
-                        <button
-                            onClick={handleSave}
-                            disabled={isSaving}
-                            className="rounded border border-zinc-900 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:border-zinc-50 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
-                        >
+                        <Button size="sm" onClick={handleSave} disabled={isSaving}>
                             {isSaving ? 'Saving...' : 'Save'}
-                        </button>
-                        <button
-                            onClick={handleCancel}
-                            disabled={isSaving}
-                            className="rounded border border-zinc-300 px-3 py-1.5 text-xs text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500"
-                        >
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={handleCancel} disabled={isSaving}>
                             Cancel
-                        </button>
+                        </Button>
                     </div>
                 </div>
             ) : (
@@ -176,48 +172,35 @@ function TranscriptSegmentItem({
                     >
                         {displayText}
                     </p>
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                         {hasCorrection && (
                             <span className="text-[10px] text-green-600 dark:text-green-500">✓</span>
                         )}
-                        <button
-                            onClick={() => setIsEditing(true)}
-                            className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
-                            title="Edit transcript"
-                        >
-                            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                                />
-                            </svg>
-                        </button>
+                        <SimpleTooltip label="Edit transcript">
+                            <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                onClick={() => setIsEditing(true)}
+                                aria-label="Edit transcript"
+                                className="text-muted-foreground"
+                            >
+                                <PencilIcon />
+                            </Button>
+                        </SimpleTooltip>
                         <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                                <button
-                                    disabled={isDeleting}
-                                    className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-red-500 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-red-400"
-                                    title="Delete segment"
-                                    aria-label="Delete segment"
-                                >
-                                    {isDeleting ? (
-                                        <svg className="h-3.5 w-3.5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 12a8 8 0 018-8v8H4z" />
-                                        </svg>
-                                    ) : (
-                                        <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                strokeWidth={2}
-                                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                                            />
-                                        </svg>
-                                    )}
-                                </button>
-                            </AlertDialogTrigger>
+                            <SimpleTooltip label="Delete segment">
+                                <AlertDialogTrigger asChild>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        disabled={isDeleting}
+                                        aria-label="Delete segment"
+                                        className="text-muted-foreground hover:text-red-500 dark:hover:text-red-400"
+                                    >
+                                        {isDeleting ? <Loader2Icon className="animate-spin" /> : <Trash2Icon />}
+                                    </Button>
+                                </AlertDialogTrigger>
+                            </SimpleTooltip>
                             <AlertDialogContent size="sm">
                                 <AlertDialogHeader>
                                     <AlertDialogTitle>Delete this segment?</AlertDialogTitle>

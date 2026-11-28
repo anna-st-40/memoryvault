@@ -6,6 +6,9 @@ import { useSearchParams } from 'next/navigation';
 import { semanticSearch } from '@/lib/api';
 import type { SemanticSearchResult } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
+import { Loader2Icon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 function formatDuration(seconds: number | null): string {
     if (!seconds) return '';
@@ -73,27 +76,24 @@ function SearchContent() {
 
             <div className="flex flex-col gap-6 p-6">
                 <div className="flex gap-2">
-                    <input
+                    <Input
                         type="text"
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         onKeyDown={handleKeyDown}
                         placeholder="Describe a memory, topic, or moment..."
-                        className="h-9 flex-1 rounded border border-zinc-200 bg-zinc-50 px-3 text-sm placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-500 dark:focus:bg-zinc-800"
+                        aria-label="Search query"
+                        className="h-9 flex-1"
                     />
-                    <button
+                    <Button
+                        size="lg"
                         onClick={() => handleSearch(query)}
                         disabled={loading || !query.trim()}
-                        className="flex items-center gap-1.5 rounded bg-zinc-900 px-4 py-1.5 text-sm text-white transition-colors hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+                        className="px-4"
                     >
-                        {loading && (
-                            <svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                            </svg>
-                        )}
+                        {loading && <Loader2Icon className="animate-spin" />}
                         {loading ? 'Searching...' : 'Search'}
-                    </button>
+                    </Button>
                 </div>
 
                 {error && (

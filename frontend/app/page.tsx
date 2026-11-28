@@ -5,7 +5,9 @@ import VideoCard from '@/components/VideoCard';
 import { getVideos, triggerScan, concatenateVideos } from '@/lib/api';
 import type { Video } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
+import { PencilIcon, SearchIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
     Dialog,
     DialogContent,
@@ -175,52 +177,39 @@ export default function Home() {
                 <div className="flex h-14 items-center gap-3 px-4 pt-2 sm:px-6 lg:px-8">
                     <div className="w-full max-w-xl">
                         <div className="relative">
-                            <svg
-                                className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                            >
-                                <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                                />
-                            </svg>
-                            <input
-                                type="text"
+                            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                type="search"
                                 placeholder="Search transcripts..."
+                                aria-label="Search transcripts"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="h-9 w-full rounded border border-zinc-200 bg-zinc-50 pl-9 pr-4 text-sm placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-500 dark:focus:bg-zinc-800"
+                                className="h-9 pl-9"
                             />
                         </div>
                     </div>
 
                     <div className="ml-auto flex shrink-0 items-center gap-2">
                         {editMode && selectedIds.size >= 2 && (
-                            <button
-                                onClick={openJoinModal}
-                                className="rounded border border-zinc-900 bg-zinc-900 px-3 py-1.5 text-sm text-white hover:bg-zinc-700 hover:border-zinc-700 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-                            >
+                            <Button onClick={openJoinModal}>
                                 Join {selectedIds.size} videos
-                            </button>
+                            </Button>
                         )}
                         {editMode ? (
-                            <button
+                            <Button
+                                variant="outline"
                                 onClick={exitEditMode}
-                                className="rounded border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500"
                             >
                                 Done
-                            </button>
+                            </Button>
                         ) : (
-                            <button
+                            <Button
+                                variant="outline"
                                 onClick={() => setEditMode(true)}
-                                className="rounded border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500"
                             >
+                                <PencilIcon data-icon="inline-start" />
                                 Edit
-                            </button>
+                            </Button>
                         )}
                     </div>
                 </div>
@@ -240,12 +229,13 @@ export default function Home() {
                                 <p className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
                                     Failed to load videos. Please make sure the backend is running.
                                 </p>
-                                <button
+                                <Button
+                                    variant="outline"
+                                    size="lg"
                                     onClick={() => window.location.reload()}
-                                    className="rounded border border-zinc-300 px-4 py-2 text-sm text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500"
                                 >
                                     Retry
-                                </button>
+                                </Button>
                             </div>
                         </div>
                     )}
@@ -254,12 +244,13 @@ export default function Home() {
                         <div className="flex min-h-64 items-center justify-center">
                             <div className="max-w-md text-center">
                                 <p className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">{error}</p>
-                                <button
+                                <Button
+                                    variant="outline"
+                                    size="lg"
                                     onClick={() => window.location.reload()}
-                                    className="rounded border border-zinc-300 px-4 py-2 text-sm text-zinc-700 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500"
                                 >
                                     Retry
-                                </button>
+                                </Button>
                             </div>
                         </div>
                     )}
@@ -276,13 +267,14 @@ export default function Home() {
                                         <p className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
                                             No videos in the database yet.
                                         </p>
-                                        <button
+                                        <Button
+                                            variant="outline"
+                                            size="lg"
                                             onClick={handleScan}
                                             disabled={scanning}
-                                            className="rounded border border-zinc-300 px-4 py-2 text-sm text-zinc-700 hover:border-zinc-400 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500"
                                         >
                                             {scanning ? 'Scanning…' : 'Fetch videos from volume'}
-                                        </button>
+                                        </Button>
                                         {scanMessage && (
                                             <p className="mt-3 text-xs text-zinc-400 dark:text-zinc-500">{scanMessage}</p>
                                         )}
@@ -352,24 +344,24 @@ export default function Home() {
                                 <span className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                                     New filename
                                 </span>
-                                <input
+                                <Input
                                     type="text"
                                     value={joinFilename}
                                     onChange={(e) => setJoinFilename(e.target.value)}
-                                    className="h-9 w-full rounded border border-zinc-200 bg-zinc-50 px-3 text-sm focus:border-zinc-400 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-50 dark:focus:border-zinc-500 dark:focus:bg-zinc-700"
                                     disabled={isJoining}
+                                    className="h-9"
                                 />
                             </label>
                             <label className="block">
                                 <span className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
                                     Title <span className="font-normal text-zinc-400">(optional)</span>
                                 </span>
-                                <input
+                                <Input
                                     type="text"
                                     value={joinTitle}
                                     onChange={(e) => setJoinTitle(e.target.value)}
-                                    className="h-9 w-full rounded border border-zinc-200 bg-zinc-50 px-3 text-sm placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-500 dark:focus:bg-zinc-700"
                                     disabled={isJoining}
+                                    className="h-9"
                                 />
                             </label>
                         </div>

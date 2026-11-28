@@ -10,6 +10,9 @@ import type { Video, TranscriptSegment } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SettingsIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { SimpleTooltip } from '@/components/simple-tooltip';
 
 export default function VideoDetailPage() {
     const params = useParams();
@@ -252,7 +255,7 @@ export default function VideoDetailPage() {
                     <div className="min-w-0">
                         {isEditingTitle ? (
                             <div className="mb-1 flex items-center gap-2">
-                                <input
+                                <Input
                                     ref={titleInputRef}
                                     type="text"
                                     value={editedTitle}
@@ -260,7 +263,8 @@ export default function VideoDetailPage() {
                                     onKeyDown={handleTitleKeyDown}
                                     onBlur={saveTitle}
                                     disabled={isSavingTitle}
-                                    className="flex-1 rounded border border-zinc-300 bg-white px-3 py-1.5 text-xl font-semibold text-zinc-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:focus:border-blue-400"
+                                    aria-label="Video title"
+                                    className="h-auto flex-1 px-3 py-1.5 text-xl font-semibold md:text-xl"
                                 />
                                 {isSavingTitle && (
                                     <span className="text-sm text-zinc-400">Saving...</span>
@@ -285,25 +289,30 @@ export default function VideoDetailPage() {
                     {/* Settings popover */}
                     <div className="shrink-0 pt-2">
                         <Popover open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
-                            <PopoverTrigger asChild>
-                                <button
-                                    className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                                    title="Video settings"
-                                    aria-label="Video settings"
-                                >
-                                    <SettingsIcon className="h-4 w-4" />
-                                </button>
-                            </PopoverTrigger>
+                            <SimpleTooltip label="Video settings">
+                                <PopoverTrigger asChild>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label="Video settings"
+                                        className="text-muted-foreground"
+                                    >
+                                        <SettingsIcon />
+                                    </Button>
+                                </PopoverTrigger>
+                            </SimpleTooltip>
                             <PopoverContent align="end" className="w-64 gap-0 p-3">
                                 <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Re-transcribe</p>
                                 <p className="mb-2 text-xs text-zinc-400 dark:text-zinc-500">Replaces the current transcript, including any edits.</p>
-                                <button
+                                <Button
+                                    variant="outline"
+                                    size="xs"
                                     onClick={handleRetranscribe}
                                     disabled={isRetranscribing}
-                                    className="self-start rounded border border-zinc-300 px-2 py-1 text-xs text-zinc-600 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-500 dark:hover:text-zinc-200 disabled:opacity-50"
+                                    className="self-start"
                                 >
                                     {isRetranscribing ? (retranscribeJobId === null ? 'Queuing…' : 'Running…') : 'Run'}
-                                </button>
+                                </Button>
                                 {retranscribeStatus && (
                                     <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500">{retranscribeStatus}</p>
                                 )}
