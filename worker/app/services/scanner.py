@@ -307,7 +307,9 @@ def process_job(job_id: int) -> None:
         known = db.query(models.KnownFileHash).filter(
             models.KnownFileHash.file_hash == file_hash
         ).first()
-        if known is not None:
+        # A job resumed after a worker restart already registered this hash for its own video.
+        resuming = known is not None and job.video_id is not None and known.video_id == job.video_id
+        if known is not None and not resuming:
             target_id = known.absorbed_into_video_id or known.video_id
             logger.info(
                 "Duplicate content detected for %s (hash seen before, original video_id=%s, absorbed_into=%s)",
@@ -362,16 +364,81 @@ def process_job(job_id: int) -> None:
 
         raw_path = str(job.raw_path)
 
-        # --- Skip if already in DB ---
-        existing = db.query(models.Video).filter(models.Video.path == raw_path).first()
-        if existing is not None:
+        # --- Reuse an existing record, or create one before transcribing ---
+        # The Video row is inserted before transcription so the video shows up in
+        # the library right away; transcript_text stays NULL until it's ready.
+        video = db.query(models.Video).filter(models.Video.path == raw_path).first()
+        if video is not None and video.transcript_text is not None:
             logger.info("Video already in DB, skipping transcription: %s", raw_path)
             job.status = "done"
-            job.video_id = existing.id
+            job.video_id = video.id
             job.finished_at = datetime.now(timezone.utc)
-            _upsert_rag_job(db, existing.id)
+            _upsert_rag_job(db, video.id)
             db.commit()
             return
+
+        metadata = _get_video_metadata(raw_path)
+        duration = metadata.get("duration")
+
+        if video is None:
+            try:
+                video = models.Video(
+                    path=raw_path,
+                    filename=Path(raw_path).name,
+                    title=_parse_filename_title(Path(raw_path).name),
+                    recorded_at=_get_recorded_at(raw_path),
+                    duration_sec=duration,
+                    transcript_text=None,
+                    thumbnail_path=None,
+                    file_hash=file_hash,
+                )
+                db.add(video)
+                db.commit()
+                db.refresh(video)
+                # Link the job immediately so a restart resumes this video instead of
+                # treating its (soon-to-be-recorded) hash as a duplicate.
+                job.video_id = video.id
+                db.commit()
+            except Exception as exc:
+                db.rollback()
+                # Race: another job finished the same content between our dedup check and now.
+                existing_by_hash = db.query(models.Video).filter(
+                    models.Video.file_hash == file_hash
+                ).first()
+                if existing_by_hash is not None:
+                    logger.info(
+                        "Race-condition duplicate for %s, linking to existing video id=%d",
+                        raw_path, existing_by_hash.id,
+                    )
+                    job.status = "done"
+                    job.video_id = existing_by_hash.id
+                    job.finished_at = datetime.now(timezone.utc)
+                    db.commit()
+                    return
+                _fail(db, job, f"DB insert failed: {exc}")
+                return
+
+            # Record the hash so it persists even if this video is later deleted or concatenated.
+            try:
+                db.add(models.KnownFileHash(file_hash=file_hash, video_id=video.id))
+                db.commit()
+            except Exception:
+                db.rollback()  # hash already recorded (shouldn't happen, but harmless)
+        else:
+            logger.info("Resuming transcription for existing video id=%d", video.id)
+
+        job.video_id = video.id
+        db.commit()
+
+        # --- Thumbnail ---
+        if not video.thumbnail_path:
+            thumbnail_path = Path(THUMBNAILS_DIR) / f"{video.id}.jpg"
+            try:
+                _generate_thumbnail(Path(raw_path), thumbnail_path)
+                video.thumbnail_path = str(thumbnail_path)
+                db.commit()
+            except Exception as exc:
+                logger.warning("Thumbnail failed for %s: %s", raw_path, exc)
 
         # --- Transcription ---
         try:
@@ -380,65 +447,14 @@ def process_job(job_id: int) -> None:
             _fail(db, job, f"Transcription failed: {exc}")
             return
 
-        metadata = _get_video_metadata(raw_path)
-        duration = metadata.get("duration")
         if duration is not None:
             transcription = _trim_hallucinations(transcription, duration)
-        recorded_at = _get_recorded_at(raw_path)
-        title = _parse_filename_title(Path(raw_path).name)
 
-        # --- Create Video record ---
+        # --- Transcript text + segments ---
         try:
-            video = models.Video(
-                path=raw_path,
-                filename=Path(raw_path).name,
-                title=title,
-                recorded_at=recorded_at,
-                duration_sec=metadata.get("duration"),
-                transcript_text=transcription.get("text", ""),
-                thumbnail_path=None,
-                file_hash=file_hash,
-            )
-            db.add(video)
-            db.commit()
-            db.refresh(video)
-        except Exception as exc:
-            db.rollback()
-            # Race: another job finished the same content between our dedup check and now.
-            existing_by_hash = db.query(models.Video).filter(
-                models.Video.file_hash == file_hash
-            ).first()
-            if existing_by_hash is not None:
-                logger.info(
-                    "Race-condition duplicate for %s, linking to existing video id=%d",
-                    raw_path, existing_by_hash.id,
-                )
-                job.status = "done"
-                job.video_id = existing_by_hash.id
-                job.finished_at = datetime.now(timezone.utc)
-                db.commit()
-                return
-            _fail(db, job, f"DB insert failed: {exc}")
-            return
-
-        # Record the hash so it persists even if this video is later deleted or concatenated.
-        try:
-            db.add(models.KnownFileHash(file_hash=file_hash, video_id=video.id))
-            db.commit()
-        except Exception:
-            db.rollback()  # hash already recorded (shouldn't happen, but harmless)
-
-        # --- Thumbnail ---
-        thumbnail_path = Path(THUMBNAILS_DIR) / f"{video.id}.jpg"
-        try:
-            _generate_thumbnail(Path(raw_path), thumbnail_path)
-            video.thumbnail_path = str(thumbnail_path)
-            db.commit()
-        except Exception as exc:
-            logger.warning("Thumbnail failed for %s: %s", raw_path, exc)
-
-        # --- Transcript segments ---
-        try:
+            db.query(models.TranscriptSegment).filter(
+                models.TranscriptSegment.video_id == video.id
+            ).delete()
             for seg in transcription.get("segments", []):
                 db.add(models.TranscriptSegment(
                     video_id=video.id,
@@ -449,7 +465,11 @@ def process_job(job_id: int) -> None:
                 ))
             db.commit()
         except Exception as exc:
+            db.rollback()
             logger.warning("Segment insert failed for video %d: %s", video.id, exc)
+
+        video.transcript_text = transcription.get("text", "")
+        db.commit()
 
         job.status = "done"
         job.video_id = video.id

@@ -12,6 +12,7 @@ export interface Video {
     duration_sec: number | null;
     transcript_text: string | null;
     thumbnail_path: string | null;
+    transcript_status: 'ready' | 'processing' | 'failed';
     created_at: string;
     updated_at: string | null;
 }

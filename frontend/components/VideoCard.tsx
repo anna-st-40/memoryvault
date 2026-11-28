@@ -55,7 +55,10 @@ function highlightQuery(text: string, query?: string): React.ReactNode {
 }
 
 export default function VideoCard({ video, searchQuery, editMode, selected, onToggleSelect }: VideoCardProps) {
-    const excerpt = getTranscriptExcerpt(video.transcript_text, searchQuery);
+    const excerpt =
+        video.transcript_status === 'processing' ? 'Transcript still processing…'
+        : video.transcript_status === 'failed' ? 'Transcription failed'
+        : getTranscriptExcerpt(video.transcript_text, searchQuery);
     const thumbnailUrl = video.id ? `/api/thumbnails/${video.id}.jpg` : null;
 
     const borderClass = editMode && selected

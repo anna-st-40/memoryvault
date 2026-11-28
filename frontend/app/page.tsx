@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import VideoCard from '@/components/VideoCard';
-import { getVideos, triggerScan, concatenateVideos } from '@/lib/api';
+import { getVideos, getScanStatus, triggerScan, concatenateVideos } from '@/lib/api';
 import type { Video } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
 import { PencilIcon, SearchIcon } from 'lucide-react';
@@ -36,6 +36,7 @@ export default function Home() {
     const [searchQuery, setSearchQuery] = useState('');
     const [scanning, setScanning] = useState(false);
     const [scanMessage, setScanMessage] = useState<string | null>(null);
+    const [scanActive, setScanActive] = useState(false);
 
     const [editMode, setEditMode] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -68,7 +69,32 @@ export default function Home() {
 
     useEffect(() => {
         fetchVideos();
+        getScanStatus()
+            .then((s) => setScanActive(s.pending + s.processing > 0))
+            .catch(() => {});
     }, []);
+
+    // Auto-refresh while anything is in flight: videos still being transcribed, or
+    // queued scan jobs whose videos haven't been created yet.
+    const hasProcessingVideos = videos.some((v) => v.transcript_status === 'processing');
+    useEffect(() => {
+        if (!hasProcessingVideos && !scanActive) return;
+        let cancelled = false;
+        const interval = setInterval(async () => {
+            try {
+                const [data, scan] = await Promise.all([getVideos(), getScanStatus()]);
+                if (cancelled) return;
+                setVideos(data);
+                setScanActive(scan.pending + scan.processing > 0);
+            } catch (err) {
+                console.error('Failed to refresh videos:', err);
+            }
+        }, 5000);
+        return () => {
+            cancelled = true;
+            clearInterval(interval);
+        };
+    }, [hasProcessingVideos, scanActive]);
 
     useEffect(() => {
         if (!loading) {
@@ -86,9 +112,10 @@ export default function Home() {
             setScanning(true);
             setScanMessage(null);
             const result = await triggerScan();
+            if (result.enqueued > 0) setScanActive(true);
             setScanMessage(
                 result.enqueued > 0
-                    ? `Found ${result.enqueued} video${result.enqueued === 1 ? '' : 's'} to process. Refresh in a moment.`
+                    ? `Found ${result.enqueued} video${result.enqueued === 1 ? '' : 's'} to process. They'll appear here as they're picked up.`
                     : 'No new videos found in the volume.'
             );
         } catch (err) {

@@ -28,6 +28,7 @@ class VideoPatch(BaseModel):
 
 class Video(VideoBase):
     id: int
+    transcript_status: Literal["ready", "processing", "failed"] = "ready"
     created_at: datetime
     updated_at: datetime | None = None
 

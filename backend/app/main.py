@@ -112,10 +112,36 @@ def create_video(video: schemas.VideoCreate, db: Session = Depends(get_db)):
     return db_video
 
 
+def _attach_transcript_status(db: Session, videos: list[models.Video]) -> list[models.Video]:
+    """Set `transcript_status` on each video (read by the response schema).
+
+    The worker inserts a video before transcribing it, leaving transcript_text NULL.
+    While a scan or re-transcribe job for it is queued or running the status is
+    "processing"; if none is left, transcription failed.
+    """
+    pending_ids = {v.id for v in videos if v.transcript_text is None}
+    active_ids: set[int] = set()
+    if pending_ids:
+        for model in (models.ScanJob, models.RetranscribeJob):
+            rows = db.query(model.video_id).filter(
+                model.video_id.in_(pending_ids),
+                model.status.in_(["pending", "processing"]),
+            ).all()
+            active_ids.update(r[0] for r in rows)
+    for v in videos:
+        if v.id not in pending_ids:
+            v.transcript_status = "ready"
+        elif v.id in active_ids:
+            v.transcript_status = "processing"
+        else:
+            v.transcript_status = "failed"
+    return videos
+
+
 @app.get("/videos/", response_model=list[schemas.Video])
 def read_videos(skip: int = 0, limit: int | None = None, db: Session = Depends(get_db)):
     videos = db.query(models.Video).order_by(models.Video.recorded_at.desc()).offset(skip).limit(limit).all()
-    return videos
+    return _attach_transcript_status(db, videos)
 
 
 @app.get("/videos/{video_id}", response_model=schemas.Video)
@@ -123,7 +149,7 @@ def read_video(video_id: int, db: Session = Depends(get_db)):
     video = db.query(models.Video).filter(models.Video.id == video_id).first()
     if video is None:
         raise HTTPException(status_code=404, detail="Video not found")
-    return video
+    return _attach_transcript_status(db, [video])[0]
 
 
 @app.patch("/videos/{video_id}", response_model=schemas.Video)
@@ -138,7 +164,7 @@ def update_video(video_id: int, video: schemas.VideoPatch, db: Session = Depends
     
     db.commit()
     db.refresh(db_video)
-    return db_video
+    return _attach_transcript_status(db, [db_video])[0]
 
 
 @app.get("/videos/{video_id}/stream")

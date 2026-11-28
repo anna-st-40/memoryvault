@@ -9,7 +9,7 @@ import { getVideo, getVideoTranscriptSegments, updateVideo, retranscribeVideo, g
 import type { Video, TranscriptSegment } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { ChevronLeftIcon, SettingsIcon } from 'lucide-react';
+import { ChevronLeftIcon, Loader2Icon, SettingsIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SimpleTooltip } from '@/components/simple-tooltip';
@@ -62,6 +62,29 @@ export default function VideoDetailPage() {
             fetchVideoData();
         }
     }, [videoId]);
+
+    // While the worker is still transcribing, poll until the transcript lands.
+    const transcriptStatus = video?.transcript_status;
+    useEffect(() => {
+        if (transcriptStatus !== 'processing') return;
+        let cancelled = false;
+        const interval = setInterval(async () => {
+            try {
+                const videoData = await getVideo(videoId);
+                if (cancelled || videoData.transcript_status === 'processing') return;
+                const segmentsData = await getVideoTranscriptSegments(videoId);
+                if (cancelled) return;
+                setVideo(videoData);
+                setSegments(segmentsData);
+            } catch (err) {
+                console.error('Failed to poll transcript status:', err);
+            }
+        }, 5000);
+        return () => {
+            cancelled = true;
+            clearInterval(interval);
+        };
+    }, [transcriptStatus, videoId]);
 
     // Seek to ?t=<ms> timestamp from citation deep-links
     useEffect(() => {
@@ -138,6 +161,7 @@ export default function VideoDetailPage() {
         try {
             const job = await retranscribeVideo(videoId);
             setRetranscribeJobId(job.id);
+            setVideo((v) => (v && v.transcript_status === 'failed' ? { ...v, transcript_status: 'processing' } : v));
             setRetranscribeStatus('Queued — the transcript will refresh when done');
         } catch {
             setRetranscribeStatus('Failed to queue re-transcription');
@@ -322,6 +346,23 @@ export default function VideoDetailPage() {
 
                     {/* Transcript display */}
                     <div className="w-105 shrink-0 sticky top-4 self-start">
+                        {video.transcript_status !== 'ready' ? (
+                            <div className="rounded border border-zinc-200 p-8 text-center dark:border-zinc-800">
+                                {video.transcript_status === 'processing' ? (
+                                    <p className="flex items-center justify-center gap-2 text-sm text-zinc-400 dark:text-zinc-500">
+                                        <Loader2Icon className="h-4 w-4 animate-spin" />
+                                        Transcript still processing…
+                                    </p>
+                                ) : (
+                                    <>
+                                        <p className="text-sm text-zinc-400 dark:text-zinc-500">Transcription failed.</p>
+                                        <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
+                                            You can retry with Re-transcribe in video settings.
+                                        </p>
+                                    </>
+                                )}
+                            </div>
+                        ) : (
                         <TranscriptDisplay
                             segments={segments}
                             currentTime={currentTime}
@@ -337,6 +378,7 @@ export default function VideoDetailPage() {
                                 setSegments(segments.filter((s) => s.id !== segmentId));
                             }}
                         />
+                        )}
                     </div>
                 </div>
             </div>
