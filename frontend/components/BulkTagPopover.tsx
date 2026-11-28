@@ -141,7 +141,7 @@ export default function BulkTagPopover({ videos, onUpdated }: BulkTagPopoverProp
                                 <span
                                     aria-hidden
                                     className={cn(
-                                        'flex size-4 shrink-0 items-center justify-center rounded-[4px] border',
+                                        'flex size-4 shrink-0 items-center justify-center rounded-lg border',
                                         state !== 'none' && 'border-primary bg-primary text-primary-foreground',
                                     )}
                                 >
