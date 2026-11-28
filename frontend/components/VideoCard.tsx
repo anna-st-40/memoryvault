@@ -132,6 +132,10 @@ export default function VideoCard({
                         <CircleAlertIcon className="mt-px h-3.5 w-3.5 shrink-0" />
                         Transcription failed
                     </p>
+                ) : !video.transcript_text?.trim() ? (
+                    <p className="min-h-[2lh] text-xs italic text-zinc-400 dark:text-zinc-500">
+                        No speech detected
+                    </p>
                 ) : (
                     <p className="line-clamp-2 min-h-[2lh] text-xs text-zinc-500 dark:text-zinc-400">
                         {highlightQuery(excerpt, searchQuery)}
