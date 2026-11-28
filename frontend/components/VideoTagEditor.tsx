@@ -6,6 +6,7 @@ import TagChip from '@/components/TagChip';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { tagColor } from '@/lib/tag-colors';
 import { addVideoTag, getTags, removeVideoTag } from '@/lib/api';
 import type { Tag, TagWithCount, Video } from '@/lib/types';
 
@@ -108,7 +109,7 @@ export default function VideoTagEditor({ video, onChange }: VideoTagEditorProps)
         <div className="mt-2">
             <div className="flex flex-wrap items-center gap-1.5">
                 {video.tags.map((tag) => (
-                    <TagChip key={tag.id} name={tag.name} onRemove={() => remove(tag)} disabled={busy} />
+                    <TagChip key={tag.id} name={tag.name} color={tag.color} onRemove={() => remove(tag)} disabled={busy} />
                 ))}
 
                 {isAdding ? (
@@ -146,7 +147,14 @@ export default function VideoTagEditor({ video, onChange }: VideoTagEditorProps)
                                         >
                                             {option.kind === 'existing' ? (
                                                 <>
-                                                    <span className="truncate">{option.tag.name}</span>
+                                                    <span className="flex min-w-0 items-center gap-2">
+                                                        <span
+                                                            aria-hidden
+                                                            className="size-2 shrink-0 rounded-full"
+                                                            style={{ backgroundColor: tagColor(option.tag.color).hex }}
+                                                        />
+                                                        <span className="truncate">{option.tag.name}</span>
+                                                    </span>
                                                     <span className="text-muted-foreground">{option.tag.video_count}</span>
                                                 </>
                                             ) : (

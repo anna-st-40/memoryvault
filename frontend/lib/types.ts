@@ -6,6 +6,8 @@
 export interface Tag {
     id: number;
     name: string;
+    /** Palette key, see lib/tag-colors.ts */
+    color: string;
 }
 
 export interface TagWithCount extends Tag {

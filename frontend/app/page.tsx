@@ -294,7 +294,7 @@ export default function Home() {
                             <TagChip
                                 key={tag.id}
                                 name={tag.name}
-                               
+                                color={tag.color}
                                 count={count}
                                 active={activeTagIds.has(tag.id)}
                                 onClick={() => toggleTagFilter(tag.id)}

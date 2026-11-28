@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from sqlalchemy import text
 from memoryvault_shared.database import Base, engine, SessionLocal
 from memoryvault_shared import models
+from memoryvault_shared.migrations import upgrade_schema
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -216,6 +217,7 @@ def _process_pending_rag_jobs() -> int:
 
 if __name__ == "__main__":
     Base.metadata.create_all(bind=engine)
+    upgrade_schema(engine)
 
     logger.info("Worker started. Poll interval: %ds", POLL_INTERVAL)
     _startup_recovery()

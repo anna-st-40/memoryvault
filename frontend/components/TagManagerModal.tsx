@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2Icon } from 'lucide-react';
 import { createTag, deleteTag, getTags, updateTag } from '@/lib/api';
+import { suggestTagColor, type TagColorKey } from '@/lib/tag-colors';
+import TagColorPicker from '@/components/TagColorPicker';
 import type { TagWithCount } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,10 +34,13 @@ export default function TagManagerModal({ open, onClose }: TagManagerModalProps)
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [newName, setNewName] = useState('');
+    // null until the user picks one; until then the suggested (least-used) color is shown and used.
+    const [newColor, setNewColor] = useState<TagColorKey | null>(null);
     const [creating, setCreating] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null);
     const [editName, setEditName] = useState('');
     const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+    const suggestedColor = useMemo(() => suggestTagColor(tags.map((t) => t.color)), [tags]);
     const changed = useRef(false);
     // Escape unmounts the rename input, which can fire its blur; this stops that blur from saving.
     const renameCancelled = useRef(false);
@@ -58,6 +63,7 @@ export default function TagManagerModal({ open, onClose }: TagManagerModalProps)
         setLoading(true);
         setError(null);
         setNewName('');
+        setNewColor(null);
         setEditingId(null);
         setConfirmDeleteId(null);
         onClose(wasChanged);
@@ -79,9 +85,10 @@ export default function TagManagerModal({ open, onClose }: TagManagerModalProps)
         setCreating(true);
         setError(null);
         try {
-            await createTag(newName);
+            await createTag(newName, newColor ?? suggestedColor);
             setNewName('');
-                await refresh();
+            setNewColor(null);
+            await refresh();
         } catch (err) {
             setError(errorMessage(err, 'Failed to create tag.'));
         } finally {
@@ -99,6 +106,19 @@ export default function TagManagerModal({ open, onClose }: TagManagerModalProps)
             await refresh();
         } catch (err) {
             setError(errorMessage(err, 'Failed to rename tag.'));
+        }
+    }
+
+    async function handleColorChange(tag: TagWithCount, color: TagColorKey) {
+        if (color === tag.color) return;
+        setError(null);
+        setTags((prev) => prev.map((t) => (t.id === tag.id ? { ...t, color } : t)));
+        try {
+            await updateTag(tag.id, { color });
+            await refresh();
+        } catch (err) {
+            setError(errorMessage(err, 'Failed to change tag color.'));
+            await refresh();
         }
     }
 
@@ -131,7 +151,12 @@ export default function TagManagerModal({ open, onClose }: TagManagerModalProps)
                 </DialogHeader>
 
                 <div>
-                    <form onSubmit={handleCreate} className="flex gap-2">
+                    <form onSubmit={handleCreate} className="flex items-center gap-2">
+                        <TagColorPicker
+                            value={newColor ?? suggestedColor}
+                            onChange={setNewColor}
+                            label="Color for the new tag"
+                        />
                         <Input
                             autoFocus
                             type="text"
@@ -162,7 +187,13 @@ export default function TagManagerModal({ open, onClose }: TagManagerModalProps)
                     ) : (
                         <ul className="divide-y rounded-lg border">
                             {tags.map((tag) => (
-                                <li key={tag.id} className="flex h-11 items-center gap-3 px-3">
+                                <li key={tag.id} className="flex h-11 items-center gap-2 pl-1.5 pr-3">
+                                    <TagColorPicker
+                                        size="sm"
+                                        value={tag.color}
+                                        onChange={(color) => handleColorChange(tag, color)}
+                                        label={`Color for "${tag.name}"`}
+                                    />
                                     {editingId === tag.id ? (
                                         <Input
                                             autoFocus

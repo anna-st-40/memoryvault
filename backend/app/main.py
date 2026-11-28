@@ -14,6 +14,7 @@ from collections import Counter
 
 from memoryvault_shared.database import Base, engine, get_db
 from memoryvault_shared import models
+from memoryvault_shared.migrations import upgrade_schema
 from app import schemas
 
 _embedding_model = None # Lazy load the embedding model only when needed
@@ -23,8 +24,9 @@ logging.basicConfig(
     format="%(asctime)s %(name)s %(levelname)s %(message)s",
 )
 
-# Create database tables (new tables only — existing tables are not altered)
+# Create database tables (new tables only), then add any columns newer code expects
 Base.metadata.create_all(bind=engine)
+upgrade_schema(engine)
 
 app = FastAPI(title="MemoryVault API", version="0.1.0")
 
@@ -497,6 +499,18 @@ def _normalize_tag_name(raw: str) -> str:
     return name
 
 
+def _validate_tag_color(color: str) -> str:
+    if color not in models.TAG_COLORS:
+        raise HTTPException(status_code=422, detail=f"Unknown tag color {color!r}; expected one of {', '.join(models.TAG_COLORS)}")
+    return color
+
+
+def _next_tag_color(db: Session) -> str:
+    """The palette color used by the fewest tags (earliest in the palette on ties), so new tags look distinct."""
+    usage = Counter(color for (color,) in db.query(models.Tag.color).all())
+    return min(models.TAG_COLORS, key=lambda c: usage[c])
+
+
 def _find_tag_by_name(name: str, db: Session) -> models.Tag | None:
     return db.query(models.Tag).filter(func.lower(models.Tag.name) == name.lower()).first()
 
@@ -524,7 +538,10 @@ def list_tags(db: Session = Depends(get_db)):
         .order_by(func.lower(models.Tag.name))
         .all()
     )
-    return [schemas.TagWithCount(id=tag.id, name=tag.name, video_count=count) for tag, count in rows]
+    return [
+        schemas.TagWithCount(id=tag.id, name=tag.name, color=tag.color, video_count=count)
+        for tag, count in rows
+    ]
 
 
 @app.post("/tags", response_model=schemas.Tag, status_code=201)
@@ -532,7 +549,8 @@ def create_tag(req: schemas.TagCreate, db: Session = Depends(get_db)):
     name = _normalize_tag_name(req.name)
     if _find_tag_by_name(name, db) is not None:
         raise HTTPException(status_code=409, detail=f'Tag "{name}" already exists')
-    tag = models.Tag(name=name)
+    color = _validate_tag_color(req.color) if req.color is not None else _next_tag_color(db)
+    tag = models.Tag(name=name, color=color)
     db.add(tag)
     db.commit()
     db.refresh(tag)
@@ -540,13 +558,16 @@ def create_tag(req: schemas.TagCreate, db: Session = Depends(get_db)):
 
 
 @app.patch("/tags/{tag_id}", response_model=schemas.Tag)
-def rename_tag(tag_id: int, req: schemas.TagPatch, db: Session = Depends(get_db)):
+def update_tag(tag_id: int, req: schemas.TagPatch, db: Session = Depends(get_db)):
     tag = _get_tag_or_404(tag_id, db)
-    name = _normalize_tag_name(req.name)
-    existing = _find_tag_by_name(name, db)
-    if existing is not None and existing.id != tag.id:
-        raise HTTPException(status_code=409, detail=f'Tag "{name}" already exists')
-    tag.name = name
+    if req.name is not None:
+        name = _normalize_tag_name(req.name)
+        existing = _find_tag_by_name(name, db)
+        if existing is not None and existing.id != tag.id:
+            raise HTTPException(status_code=409, detail=f'Tag "{name}" already exists')
+        tag.name = name
+    if req.color is not None:
+        tag.color = _validate_tag_color(req.color)
     db.commit()
     db.refresh(tag)
     return tag
@@ -569,7 +590,7 @@ def add_video_tag(video_id: int, req: schemas.VideoTagAdd, db: Session = Depends
         name = _normalize_tag_name(req.name)
         tag = _find_tag_by_name(name, db)
         if tag is None:
-            tag = models.Tag(name=name)
+            tag = models.Tag(name=name, color=_next_tag_color(db))
             db.add(tag)
     else:
         raise HTTPException(status_code=422, detail="Provide either tag_id or name")

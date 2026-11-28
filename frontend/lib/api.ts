@@ -135,11 +135,12 @@ export async function getTags(): Promise<TagWithCount[]> {
     return apiFetch<TagWithCount[]>('/tags');
 }
 
-export async function createTag(name: string): Promise<Tag> {
-    return apiFetch<Tag>('/tags', { method: 'POST', body: JSON.stringify({ name }) });
+/** Creates a tag; without a color the backend picks the least-used one. */
+export async function createTag(name: string, color?: string): Promise<Tag> {
+    return apiFetch<Tag>('/tags', { method: 'POST', body: JSON.stringify({ name, color }) });
 }
 
-export async function updateTag(tagId: number, patch: { name: string }): Promise<Tag> {
+export async function updateTag(tagId: number, patch: { name?: string; color?: string }): Promise<Tag> {
     return apiFetch<Tag>(`/tags/${tagId}`, { method: 'PATCH', body: JSON.stringify(patch) });
 }
 

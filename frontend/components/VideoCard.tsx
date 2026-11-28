@@ -116,7 +116,7 @@ export default function VideoCard({ video, searchQuery, editMode, selected, onTo
                 {video.tags.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-1">
                         {video.tags.map((tag) => (
-                            <TagChip key={tag.id} name={tag.name} size="sm" />
+                            <TagChip key={tag.id} name={tag.name} color={tag.color} size="sm" />
                         ))}
                     </div>
                 )}

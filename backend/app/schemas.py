@@ -5,6 +5,7 @@ from typing import Literal
 class Tag(BaseModel):
     id: int
     name: str
+    color: str
 
     class Config:
         from_attributes = True
@@ -16,10 +17,12 @@ class TagWithCount(Tag):
 
 class TagCreate(BaseModel):
     name: str
+    color: str | None = None  # omitted: the least-used palette color is picked
 
 
 class TagPatch(BaseModel):
-    name: str
+    name: str | None = None
+    color: str | None = None
 
 
 class VideoTagAdd(BaseModel):
