@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import type { SemanticMapPoint } from '@/lib/types';
+import { parseRecordedAt } from '@/lib/dates';
 
 interface SemanticMapDetailsPanelProps {
     selectedPoint: SemanticMapPoint | null;
@@ -13,8 +14,8 @@ function formatDate(value?: string | null): string {
         return 'Unknown date';
     }
 
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) {
+    const parsed = parseRecordedAt(value);
+    if (!parsed) {
         return value;
     }
 

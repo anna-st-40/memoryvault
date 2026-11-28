@@ -24,6 +24,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
@@ -38,6 +39,9 @@ NEW_DIR: str = os.path.join(_base, "new")
 ORIGINALS_DIR: str = os.path.join(_base, "originals")
 RAW_DIR: str = os.path.join(_base, "raw")
 THUMBNAILS_DIR: str = os.environ["THUMBNAILS_DIR"]
+# Time zone the videos were recorded in. Metadata timestamps stored in UTC are
+# converted to this zone so they line up with the date in the filename.
+VIDEO_TIMEZONE = ZoneInfo(os.getenv("VIDEO_TIMEZONE", "UTC"))
 _WHISPER_DEVICE = "cpu"
 _WHISPER_COMPUTE_TYPE = "int8"
 
@@ -185,7 +189,7 @@ def _get_video_metadata(video_path: str) -> dict[str, Any]:
     if result["metadata_time"] is None:
         try:
             result["metadata_time"] = datetime.fromtimestamp(
-                Path(video_path).stat().st_mtime
+                Path(video_path).stat().st_mtime, timezone.utc
             )
         except OSError:
             pass
@@ -193,14 +197,31 @@ def _get_video_metadata(video_path: str) -> dict[str, Any]:
     return result
 
 
+def _to_local(dt: datetime) -> datetime:
+    """Convert a timestamp to naive local time in VIDEO_TIMEZONE.
+
+    Timestamps with an offset (e.g. UTC creation_time) are converted; naive ones
+    are assumed to already be local.
+    """
+    if dt.tzinfo is None:
+        return dt
+    return dt.astimezone(VIDEO_TIMEZONE).replace(tzinfo=None)
+
+
 def _get_recorded_at(video_path: str) -> str | None:
-    """Derive recorded_at string from filename date + metadata time."""
+    """Derive recorded_at string from filename date + metadata time.
+
+    Returns a naive local timestamp ("2020-12-31T23:58:00") when the metadata
+    agrees with the filename date, otherwise just the filename date.
+    """
     filename_date = _parse_filename_date(Path(video_path).name)
     if not filename_date:
         return None
     metadata_time = _get_video_metadata(video_path).get("metadata_time")
-    if metadata_time and metadata_time.strftime("%Y-%m-%d") == filename_date:
-        return metadata_time.isoformat()
+    if metadata_time:
+        local_time = _to_local(metadata_time)
+        if local_time.strftime("%Y-%m-%d") == filename_date:
+            return local_time.isoformat()
     return filename_date
 
 

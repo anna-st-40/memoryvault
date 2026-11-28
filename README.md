@@ -47,6 +47,7 @@ All services share a single SQLite file at `./database/app.db` (WAL mode, safe f
 | `THUMBNAILS_DIR` | both | `/app/thumbnails` | Container-side path for thumbnails |
 | `DATABASE_URL` | both | `sqlite:////app/database/app.db` | SQLAlchemy DB URL |
 | `LOG_LEVEL` | both | `INFO` | Log verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
+| `VIDEO_TIMEZONE` | worker | `UTC` | IANA time zone videos were recorded in (e.g. `America/Denver`); converts UTC camera timestamps to local recording times |
 | `OLLAMA_URL` | backend | — | Base URL of your Ollama instance (e.g. `http://192.168.1.10:11434`) |
 | `OLLAMA_MODEL` | backend | `qwen3:8b` | Ollama model name to use |
 | `OLLAMA_TIMEOUT_SEC` | backend | `120` | Request timeout in seconds |

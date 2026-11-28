@@ -5,17 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { semanticSearch } from '@/lib/api';
 import type { SemanticSearchResult } from '@/lib/types';
-
-function formatDate(value: string | null): string {
-    if (!value) return 'Unknown date';
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return value;
-    return parsed.toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-    });
-}
+import { formatRecordedAt } from '@/lib/dates';
 
 function formatDuration(seconds: number | null): string {
     if (!seconds) return '';
@@ -182,7 +172,7 @@ function SearchContent() {
                                             </span>
                                         </div>
                                         <p className="text-xs text-zinc-400 dark:text-zinc-500">
-                                            {formatDate(result.date)}
+                                            {formatRecordedAt(result.date, { month: 'short' })}
                                         </p>
                                         {excerpt && (
                                             <p className="line-clamp-2 text-xs text-zinc-500 dark:text-zinc-400">
