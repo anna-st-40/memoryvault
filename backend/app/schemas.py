@@ -2,6 +2,32 @@ from datetime import datetime
 from pydantic import BaseModel
 from typing import Literal
 
+class Tag(BaseModel):
+    id: int
+    name: str
+
+    class Config:
+        from_attributes = True
+
+
+class TagWithCount(Tag):
+    video_count: int
+
+
+class TagCreate(BaseModel):
+    name: str
+
+
+class TagPatch(BaseModel):
+    name: str
+
+
+class VideoTagAdd(BaseModel):
+    """Attach a tag to a video by id, or by name (creating the tag if it doesn't exist yet)."""
+    tag_id: int | None = None
+    name: str | None = None
+
+
 class VideoBase(BaseModel):
     path: str
     filename: str
@@ -29,6 +55,7 @@ class VideoPatch(BaseModel):
 class Video(VideoBase):
     id: int
     transcript_status: Literal["ready", "processing", "failed"] = "ready"
+    tags: list[Tag] = []
     created_at: datetime
     updated_at: datetime | None = None
 

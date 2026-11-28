@@ -17,6 +17,8 @@ import type {
     RagStatus,
     RagJobStatus,
     RetranscribeJobStatus,
+    Tag,
+    TagWithCount,
 } from './types';
 
 const API_BASE_URL = '/api';
@@ -125,6 +127,33 @@ export async function getVideoTranscriptSegments(
     videoId: number
 ): Promise<TranscriptSegment[]> {
     return apiFetch<TranscriptSegment[]>(`/videos/${videoId}/transcript-segments/`);
+}
+
+// --- Tag Endpoints ---
+
+export async function getTags(): Promise<TagWithCount[]> {
+    return apiFetch<TagWithCount[]>('/tags');
+}
+
+export async function createTag(name: string): Promise<Tag> {
+    return apiFetch<Tag>('/tags', { method: 'POST', body: JSON.stringify({ name }) });
+}
+
+export async function updateTag(tagId: number, patch: { name: string }): Promise<Tag> {
+    return apiFetch<Tag>(`/tags/${tagId}`, { method: 'PATCH', body: JSON.stringify(patch) });
+}
+
+export async function deleteTag(tagId: number): Promise<{ message: string }> {
+    return apiFetch<{ message: string }>(`/tags/${tagId}`, { method: 'DELETE' });
+}
+
+/** Attach a tag by name, creating it if it doesn't exist yet. Returns the updated video. */
+export async function addVideoTag(videoId: number, name: string): Promise<Video> {
+    return apiFetch<Video>(`/videos/${videoId}/tags`, { method: 'POST', body: JSON.stringify({ name }) });
+}
+
+export async function removeVideoTag(videoId: number, tagId: number): Promise<Video> {
+    return apiFetch<Video>(`/videos/${videoId}/tags/${tagId}`, { method: 'DELETE' });
 }
 
 // --- Scan Endpoints ---

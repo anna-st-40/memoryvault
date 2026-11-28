@@ -7,6 +7,7 @@ from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from collections import Counter
@@ -331,6 +332,13 @@ def concatenate_videos(req: schemas.ConcatenateRequest, db: Session = Depends(ge
         transcript_text=combined_transcript,
         thumbnail_path=None,
     )
+    # The joined video keeps every tag that any of its parts had.
+    seen_tag_ids: set[int] = set()
+    for v in ordered:
+        for tag in v.tags:
+            if tag.id not in seen_tag_ids:
+                seen_tag_ids.add(tag.id)
+                new_video.tags.append(tag)
     db.add(new_video)
     db.flush()
 
@@ -474,6 +482,112 @@ def delete_transcript_segment(segment_id: int, db: Session = Depends(get_db)):
     db.commit()
     _rebuild_transcript(video_id, db)
     return {"message": "Transcript segment deleted successfully"}
+
+# --- Tag Endpoints ---
+
+TAG_NAME_MAX_LEN = 50
+
+
+def _normalize_tag_name(raw: str) -> str:
+    name = " ".join(raw.split())
+    if not name:
+        raise HTTPException(status_code=422, detail="Tag name cannot be empty")
+    if len(name) > TAG_NAME_MAX_LEN:
+        raise HTTPException(status_code=422, detail=f"Tag name must be at most {TAG_NAME_MAX_LEN} characters")
+    return name
+
+
+def _find_tag_by_name(name: str, db: Session) -> models.Tag | None:
+    return db.query(models.Tag).filter(func.lower(models.Tag.name) == name.lower()).first()
+
+
+def _get_video_or_404(video_id: int, db: Session) -> models.Video:
+    video = db.query(models.Video).filter(models.Video.id == video_id).first()
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found")
+    return video
+
+
+def _get_tag_or_404(tag_id: int, db: Session) -> models.Tag:
+    tag = db.query(models.Tag).filter(models.Tag.id == tag_id).first()
+    if tag is None:
+        raise HTTPException(status_code=404, detail="Tag not found")
+    return tag
+
+
+@app.get("/tags", response_model=list[schemas.TagWithCount])
+def list_tags(db: Session = Depends(get_db)):
+    rows = (
+        db.query(models.Tag, func.count(models.video_tags.c.video_id))
+        .outerjoin(models.video_tags, models.video_tags.c.tag_id == models.Tag.id)
+        .group_by(models.Tag.id)
+        .order_by(func.lower(models.Tag.name))
+        .all()
+    )
+    return [schemas.TagWithCount(id=tag.id, name=tag.name, video_count=count) for tag, count in rows]
+
+
+@app.post("/tags", response_model=schemas.Tag, status_code=201)
+def create_tag(req: schemas.TagCreate, db: Session = Depends(get_db)):
+    name = _normalize_tag_name(req.name)
+    if _find_tag_by_name(name, db) is not None:
+        raise HTTPException(status_code=409, detail=f'Tag "{name}" already exists')
+    tag = models.Tag(name=name)
+    db.add(tag)
+    db.commit()
+    db.refresh(tag)
+    return tag
+
+
+@app.patch("/tags/{tag_id}", response_model=schemas.Tag)
+def rename_tag(tag_id: int, req: schemas.TagPatch, db: Session = Depends(get_db)):
+    tag = _get_tag_or_404(tag_id, db)
+    name = _normalize_tag_name(req.name)
+    existing = _find_tag_by_name(name, db)
+    if existing is not None and existing.id != tag.id:
+        raise HTTPException(status_code=409, detail=f'Tag "{name}" already exists')
+    tag.name = name
+    db.commit()
+    db.refresh(tag)
+    return tag
+
+
+@app.delete("/tags/{tag_id}")
+def delete_tag(tag_id: int, db: Session = Depends(get_db)):
+    tag = _get_tag_or_404(tag_id, db)
+    db.delete(tag)  # association rows are removed via the relationship
+    db.commit()
+    return {"message": "Tag deleted successfully"}
+
+
+@app.post("/videos/{video_id}/tags", response_model=schemas.Video)
+def add_video_tag(video_id: int, req: schemas.VideoTagAdd, db: Session = Depends(get_db)):
+    video = _get_video_or_404(video_id, db)
+    if req.tag_id is not None:
+        tag = _get_tag_or_404(req.tag_id, db)
+    elif req.name is not None:
+        name = _normalize_tag_name(req.name)
+        tag = _find_tag_by_name(name, db)
+        if tag is None:
+            tag = models.Tag(name=name)
+            db.add(tag)
+    else:
+        raise HTTPException(status_code=422, detail="Provide either tag_id or name")
+
+    if tag not in video.tags:
+        video.tags.append(tag)
+    db.commit()
+    db.refresh(video)
+    return video
+
+
+@app.delete("/videos/{video_id}/tags/{tag_id}", response_model=schemas.Video)
+def remove_video_tag(video_id: int, tag_id: int, db: Session = Depends(get_db)):
+    video = _get_video_or_404(video_id, db)
+    video.tags = [t for t in video.tags if t.id != tag_id]
+    db.commit()
+    db.refresh(video)
+    return video
 
 # --- Semantic Map Endpoints ---
 

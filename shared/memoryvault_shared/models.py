@@ -1,7 +1,28 @@
-from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey, Table, UniqueConstraint
+from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from memoryvault_shared.database import Base
+
+
+video_tags = Table(
+    "video_tags",
+    Base.metadata,
+    Column("video_id", Integer, ForeignKey("videos.id", ondelete="CASCADE"), primary_key=True),
+    Column("tag_id", Integer, ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
+
+
+class Tag(Base):
+    """User-defined label (e.g. "vlog", "video diary") that can be attached to any number of videos."""
+    __tablename__ = "tags"
+
+    id = Column(Integer, primary_key=True, index=True)
+    # Stored as typed; uniqueness is enforced case-insensitively in the API.
+    name = Column(String, nullable=False, unique=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    videos = relationship("Video", secondary=video_tags, back_populates="tags")
 
 
 class Video(Base):
@@ -18,6 +39,11 @@ class Video(Base):
     file_hash = Column(String, nullable=True, unique=True, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
+    tags = relationship(
+        "Tag", secondary=video_tags, back_populates="videos",
+        lazy="selectin", order_by=func.lower(Tag.name),
+    )
 
 
 class TranscriptSegment(Base):

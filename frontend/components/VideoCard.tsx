@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import type { Video } from '@/lib/types';
+import TagChip from '@/components/TagChip';
 import { formatRecordedAt } from '@/lib/dates';
 import { CheckIcon, CirclePlayIcon } from 'lucide-react';
 
@@ -112,6 +113,13 @@ export default function VideoCard({ video, searchQuery, editMode, selected, onTo
                 <p className="line-clamp-2 text-xs text-zinc-500 dark:text-zinc-400">
                     {highlightQuery(excerpt, searchQuery)}
                 </p>
+                {video.tags.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1">
+                        {video.tags.map((tag) => (
+                            <TagChip key={tag.id} name={tag.name} size="sm" />
+                        ))}
+                    </div>
+                )}
             </div>
         </div>
     );

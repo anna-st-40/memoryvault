@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import VideoPlayer, { type VideoPlayerRef } from '@/components/VideoPlayer';
 import TranscriptDisplay from '@/components/TranscriptDisplay';
+import VideoTagEditor from '@/components/VideoTagEditor';
 import { getVideo, getVideoTranscriptSegments, updateVideo, retranscribeVideo, getRetranscribeJob } from '@/lib/api';
 import type { Video, TranscriptSegment } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
@@ -296,6 +297,7 @@ export default function VideoDetailPage() {
                                 {formatRecordedAt(video.recorded_at)}
                             </p>
                         )}
+                        <VideoTagEditor video={video} onChange={setVideo} />
                     </div>
 
                     {/* Settings popover */}

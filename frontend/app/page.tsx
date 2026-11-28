@@ -2,10 +2,12 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import VideoCard from '@/components/VideoCard';
+import TagChip from '@/components/TagChip';
+import TagManagerModal from '@/components/TagManagerModal';
 import { getVideos, getScanStatus, triggerScan, concatenateVideos } from '@/lib/api';
-import type { Video } from '@/lib/types';
+import type { Tag, Video } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
-import { PencilIcon, SearchIcon } from 'lucide-react';
+import { PencilIcon, SearchIcon, TagIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -34,6 +36,7 @@ export default function Home() {
     const [error, setError] = useState<string | null>(null);
     const [backendDown, setBackendDown] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [activeTagIds, setActiveTagIds] = useState<Set<number>>(new Set());
     const [scanning, setScanning] = useState(false);
     const [scanMessage, setScanMessage] = useState<string | null>(null);
     const [scanActive, setScanActive] = useState(false);
@@ -45,6 +48,7 @@ export default function Home() {
     const [joinTitle, setJoinTitle] = useState('');
     const [isJoining, setIsJoining] = useState(false);
     const [joinError, setJoinError] = useState<string | null>(null);
+    const [showTagManager, setShowTagManager] = useState(false);
 
     async function fetchVideos() {
         try {
@@ -179,15 +183,47 @@ export default function Home() {
         }
     }
 
+    // Tags currently in use, with how many loaded videos carry each one.
+    const tagCounts = useMemo(() => {
+        const counts = new Map<number, { tag: Tag; count: number }>();
+        for (const video of videos) {
+            for (const tag of video.tags) {
+                const entry = counts.get(tag.id);
+                if (entry) entry.count += 1;
+                else counts.set(tag.id, { tag, count: 1 });
+            }
+        }
+        return [...counts.values()].sort((a, b) =>
+            a.tag.name.localeCompare(b.tag.name, undefined, { sensitivity: 'base' })
+        );
+    }, [videos]);
+
+    function toggleTagFilter(id: number) {
+        setActiveTagIds(prev => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    }
+
     const filteredVideos = useMemo(() => {
-        if (!searchQuery.trim()) return videos;
+        // Ignore filters for tags that no longer exist on any video (e.g. after a refresh).
+        const tagFilter = [...activeTagIds].filter(id => tagCounts.some(t => t.tag.id === id));
+        const byTag = tagFilter.length === 0
+            ? videos
+            : videos.filter((video) => tagFilter.every(id => video.tags.some(t => t.id === id)));
+
+        if (!searchQuery.trim()) return byTag;
 
         const query = searchQuery.toLowerCase();
-        return videos.filter((video) => {
+        return byTag.filter((video) => {
             const searchableText = [
                 video.filename,
+                video.title,
                 video.transcript_text,
                 video.recorded_at,
+                ...video.tags.map(t => t.name),
             ]
                 .filter(Boolean)
                 .join(' ')
@@ -195,7 +231,9 @@ export default function Home() {
 
             return searchableText.includes(query);
         });
-    }, [videos, searchQuery]);
+    }, [videos, searchQuery, activeTagIds, tagCounts]);
+
+    const hasActiveTagFilter = tagCounts.some(t => activeTagIds.has(t.tag.id));
 
     return (
         <div className="flex flex-col">
@@ -222,6 +260,15 @@ export default function Home() {
                                 Join {selectedIds.size} videos
                             </Button>
                         )}
+                        {!editMode && (
+                            <Button
+                                variant="outline"
+                                onClick={() => setShowTagManager(true)}
+                            >
+                                <TagIcon data-icon="inline-start" />
+                                Tags
+                            </Button>
+                        )}
                         {editMode ? (
                             <Button
                                 variant="outline"
@@ -240,6 +287,31 @@ export default function Home() {
                         )}
                     </div>
                 </div>
+
+                {tagCounts.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 px-4 pb-1 pt-2 sm:px-6 lg:px-8">
+                        {tagCounts.map(({ tag, count }) => (
+                            <TagChip
+                                key={tag.id}
+                                name={tag.name}
+                               
+                                count={count}
+                                active={activeTagIds.has(tag.id)}
+                                onClick={() => toggleTagFilter(tag.id)}
+                            />
+                        ))}
+                        {hasActiveTagFilter && (
+                            <Button
+                                variant="ghost"
+                                size="xs"
+                                onClick={() => setActiveTagIds(new Set())}
+                                className="ml-1 text-muted-foreground"
+                            >
+                                Clear
+                            </Button>
+                        )}
+                    </div>
+                )}
             </div>
 
             <main className="flex-1">
@@ -285,9 +357,11 @@ export default function Home() {
                     {!loading && !error && !backendDown && filteredVideos.length === 0 && (
                         <div className="flex min-h-64 items-center justify-center">
                             <div className="max-w-md text-center">
-                                {searchQuery ? (
+                                {searchQuery || hasActiveTagFilter ? (
                                     <p className="text-sm text-zinc-400 dark:text-zinc-500">
-                                        No videos match &ldquo;{searchQuery}&rdquo;.
+                                        {searchQuery
+                                            ? <>No videos match &ldquo;{searchQuery}&rdquo;{hasActiveTagFilter && ' with the selected tags'}.</>
+                                            : 'No videos have all of the selected tags.'}
                                     </p>
                                 ) : (
                                     <>
@@ -317,6 +391,7 @@ export default function Home() {
                                 <p className="text-xs text-zinc-400 dark:text-zinc-500">
                                     {filteredVideos.length} {filteredVideos.length === 1 ? 'video' : 'videos'}
                                     {searchQuery && ` matching "${searchQuery}"`}
+                                    {hasActiveTagFilter && ` tagged ${tagCounts.filter(t => activeTagIds.has(t.tag.id)).map(t => t.tag.name).join(' + ')}`}
                                     {editMode && selectedIds.size > 0 && ` · ${selectedIds.size} selected`}
                                 </p>
                             </div>
@@ -416,6 +491,15 @@ export default function Home() {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <TagManagerModal
+                open={showTagManager}
+                onClose={(changed) => {
+                    setShowTagManager(false);
+                    // Renames and deletes change the tags shown on cards and in the filter row.
+                    if (changed) getVideos().then(setVideos).catch((err) => console.error('Failed to refresh videos:', err));
+                }}
+            />
         </div>
     );
 }
