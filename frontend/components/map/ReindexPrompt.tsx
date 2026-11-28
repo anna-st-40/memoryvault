@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { triggerReindex, getReindexJobs } from '@/lib/api';
+import { Button } from '@/components/ui/button';
 
 async function waitForJob(jobId: number): Promise<void> {
     const MAX_POLLS = 150;
@@ -44,13 +45,14 @@ export default function ReindexPrompt() {
             {error && (
                 <p className="mt-2 text-red-700 dark:text-red-400">{error}</p>
             )}
-            <button
+            <Button
+                variant="outline"
                 onClick={handleReindex}
                 disabled={reindexing}
-                className="mt-3 inline-flex rounded-md border border-amber-400 px-3 py-2 font-medium hover:border-amber-500 disabled:opacity-50 dark:border-amber-600 dark:hover:border-amber-500"
+                className="mt-3 border-amber-400 bg-transparent text-amber-900 hover:bg-amber-100 hover:text-amber-950 dark:border-amber-600 dark:bg-transparent dark:text-amber-100 dark:hover:bg-amber-900/40 dark:hover:text-amber-50"
             >
                 {reindexing ? 'Re-indexing…' : 'Re-index'}
-            </button>
+            </Button>
         </div>
     );
 }

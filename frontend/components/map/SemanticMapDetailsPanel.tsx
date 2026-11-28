@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { SemanticMapPoint } from '@/lib/types';
 import { parseRecordedAt } from '@/lib/dates';
+import { SquareArrowOutUpRightIcon } from 'lucide-react';
 
 interface SemanticMapDetailsPanelProps {
     selectedPoint: SemanticMapPoint | null;
@@ -71,14 +72,7 @@ export default function SemanticMapDetailsPanel({
                                 rel="noopener noreferrer"
                                 aria-label="Open video"
                             >
-                                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M13.5 3H20a1 1 0 011 1v6.5m-8 0L21 3m-7 4H8a2 2 0 00-2 2v7a2 2 0 002 2h7a2 2 0 002-2v-6"
-                                    />
-                                </svg>
+                                <SquareArrowOutUpRightIcon className="h-4 w-4" />
                             </Link>
 
                             {activePoint.durationSec && (

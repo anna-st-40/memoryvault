@@ -3,6 +3,9 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { getScanJobs, getScanStatus, retryScanErrors, deleteScanJob, getRagJobs, triggerRagIndex, getRetranscribeJobs } from '@/lib/api';
 import type { ScanJob, ScanSummary, RagJobStatus, RetranscribeJobStatus } from '@/lib/types';
+import { Loader2Icon, RefreshCwIcon, Trash2Icon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { SimpleTooltip } from '@/components/simple-tooltip';
 
 type Filter = 'all' | 'active' | 'error';
 type JobType = 'scan' | 'rag' | 'transcribe';
@@ -172,57 +175,49 @@ export default function JobsPage() {
     return (
         <div className="flex flex-1 flex-col">
             {/* Header */}
-            <div className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 px-6 dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 bg-background px-6 dark:border-zinc-800">
                 <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Background Jobs</h1>
                 <div className="flex items-center gap-2">
                     {jobType === 'scan' && hasScanErrors && (
-                        <button
+                        <Button
+                            variant="destructive"
+                            size="sm"
                             onClick={handleRetry}
                             disabled={retryState === 'loading'}
-                            className="flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-900/20"
                         >
                             {retryState === 'loading' ? (
-                                <svg className="h-3.5 w-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                                </svg>
+                                <Loader2Icon className="animate-spin" />
                             ) : (
-                                <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                </svg>
+                                <RefreshCwIcon />
                             )}
                             {retryState === 'done' ? 'Requeued' : 'Retry errors'}
-                        </button>
+                        </Button>
                     )}
                     {jobType === 'rag' && hasRagErrors && (
-                        <button
+                        <Button
+                            variant="destructive"
+                            size="sm"
                             onClick={handleRagRetry}
                             disabled={ragRetryState === 'loading'}
-                            className="flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-900/20"
                         >
                             {ragRetryState === 'loading' ? (
-                                <svg className="h-3.5 w-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                                </svg>
+                                <Loader2Icon className="animate-spin" />
                             ) : (
-                                <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                                </svg>
+                                <RefreshCwIcon />
                             )}
                             {ragRetryState === 'done' ? 'Requeued' : 'Retry errors'}
-                        </button>
+                        </Button>
                     )}
-                    <button
+                    <Button
+                        variant="ghost"
+                        size="sm"
                         onClick={reloadCurrent}
                         disabled={currentLoading}
-                        className="flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+                        className="text-muted-foreground"
                     >
-                        <svg className={`h-3.5 w-3.5 ${currentLoading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                        </svg>
+                        <RefreshCwIcon className={currentLoading ? 'animate-spin' : undefined} />
                         Refresh
-                    </button>
+                    </Button>
                 </div>
             </div>
 
@@ -230,17 +225,16 @@ export default function JobsPage() {
                 {/* Job type selector */}
                 <div className="flex gap-1 border-b border-zinc-200 dark:border-zinc-800 pb-3">
                     {(['scan', 'rag', 'transcribe'] as JobType[]).map((t) => (
-                        <button
+                        <Button
                             key={t}
+                            variant={jobType === t ? 'default' : 'ghost'}
+                            size="sm"
                             onClick={() => setJobType(t)}
-                            className={`rounded px-3 py-1.5 text-xs font-medium transition-colors uppercase tracking-wide ${
-                                jobType === t
-                                    ? 'bg-zinc-900 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-900'
-                                    : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200'
-                            }`}
+                            aria-pressed={jobType === t}
+                            className={`text-xs uppercase tracking-wide ${jobType === t ? '' : 'text-muted-foreground'}`}
                         >
                             {t === 'scan' ? 'Scan' : t === 'rag' ? 'RAG Index' : 'Re-transcribe'}
-                        </button>
+                        </Button>
                     ))}
                 </div>
 
@@ -267,27 +261,23 @@ export default function JobsPage() {
                         {/* Scan filter strip */}
                         <div className="flex gap-1">
                             {(['active', 'all', 'error'] as Filter[]).map((f) => (
-                                <button
+                                <Button
                                     key={f}
+                                    variant={filter === f ? 'secondary' : 'ghost'}
+                                    size="sm"
                                     onClick={() => setFilter(f)}
-                                    className={`rounded px-3 py-1.5 text-xs font-medium transition-colors capitalize ${
-                                        filter === f
-                                            ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
-                                            : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200'
-                                    }`}
+                                    aria-pressed={filter === f}
+                                    className={`text-xs capitalize ${filter === f ? '' : 'text-muted-foreground'}`}
                                 >
                                     {f}
-                                </button>
+                                </Button>
                             ))}
                         </div>
 
                         {/* Scan job table */}
                         {loading ? (
                             <div className="flex flex-1 items-center justify-center">
-                                <svg className="h-5 w-5 animate-spin text-zinc-400" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                                </svg>
+                                <Loader2Icon className="h-5 w-5 animate-spin text-zinc-400" />
                             </div>
                         ) : jobs.length === 0 ? (
                             <div className="flex flex-1 items-center justify-center">
@@ -322,16 +312,18 @@ export default function JobsPage() {
                                                     <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400">{formatTime(job.enqueued_at)}</td>
                                                     <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400">{formatDuration(job.started_at, job.finished_at)}</td>
                                                     <td className="px-4 py-3">
-                                                        <button
-                                                            onClick={() => handleDelete(job.id)}
-                                                            disabled={job.status === 'processing' || deletingIds.has(job.id)}
-                                                            className="rounded p-1 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-red-500 disabled:opacity-30 dark:hover:bg-zinc-800 dark:hover:text-red-400"
-                                                            title="Delete job"
-                                                        >
-                                                            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                                            </svg>
-                                                        </button>
+                                                        <SimpleTooltip label="Delete job">
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="icon-xs"
+                                                                onClick={() => handleDelete(job.id)}
+                                                                disabled={job.status === 'processing' || deletingIds.has(job.id)}
+                                                                aria-label="Delete job"
+                                                                className="text-muted-foreground hover:text-red-500 disabled:opacity-30 dark:hover:text-red-400"
+                                                            >
+                                                                <Trash2Icon />
+                                                            </Button>
+                                                        </SimpleTooltip>
                                                     </td>
                                                 </tr>
                                                 {job.status === 'error' && job.error_message && (
@@ -353,27 +345,23 @@ export default function JobsPage() {
                         {/* Re-transcribe filter strip */}
                         <div className="flex gap-1">
                             {(['active', 'all', 'error'] as Filter[]).map((f) => (
-                                <button
+                                <Button
                                     key={f}
+                                    variant={transcribeFilter === f ? 'secondary' : 'ghost'}
+                                    size="sm"
                                     onClick={() => setTranscribeFilter(f)}
-                                    className={`rounded px-3 py-1.5 text-xs font-medium transition-colors capitalize ${
-                                        transcribeFilter === f
-                                            ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
-                                            : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200'
-                                    }`}
+                                    aria-pressed={transcribeFilter === f}
+                                    className={`text-xs capitalize ${transcribeFilter === f ? '' : 'text-muted-foreground'}`}
                                 >
                                     {f}
-                                </button>
+                                </Button>
                             ))}
                         </div>
 
                         {/* Re-transcribe job table */}
                         {transcribeLoading ? (
                             <div className="flex flex-1 items-center justify-center">
-                                <svg className="h-5 w-5 animate-spin text-zinc-400" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                                </svg>
+                                <Loader2Icon className="h-5 w-5 animate-spin text-zinc-400" />
                             </div>
                         ) : visibleTranscribeJobs.length === 0 ? (
                             <div className="flex flex-1 items-center justify-center">
@@ -441,27 +429,23 @@ export default function JobsPage() {
                         {/* RAG filter strip */}
                         <div className="flex gap-1">
                             {(['active', 'all', 'error'] as Filter[]).map((f) => (
-                                <button
+                                <Button
                                     key={f}
+                                    variant={ragFilter === f ? 'secondary' : 'ghost'}
+                                    size="sm"
                                     onClick={() => setRagFilter(f)}
-                                    className={`rounded px-3 py-1.5 text-xs font-medium transition-colors capitalize ${
-                                        ragFilter === f
-                                            ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
-                                            : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200'
-                                    }`}
+                                    aria-pressed={ragFilter === f}
+                                    className={`text-xs capitalize ${ragFilter === f ? '' : 'text-muted-foreground'}`}
                                 >
                                     {f}
-                                </button>
+                                </Button>
                             ))}
                         </div>
 
                         {/* RAG job table */}
                         {ragLoading ? (
                             <div className="flex flex-1 items-center justify-center">
-                                <svg className="h-5 w-5 animate-spin text-zinc-400" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                                </svg>
+                                <Loader2Icon className="h-5 w-5 animate-spin text-zinc-400" />
                             </div>
                         ) : visibleRagJobs.length === 0 ? (
                             <div className="flex flex-1 items-center justify-center">

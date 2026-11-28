@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { Video } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
+import { CheckIcon, CirclePlayIcon } from 'lucide-react';
 
 interface VideoCardProps {
     video: Video;
@@ -69,9 +70,7 @@ export default function VideoCard({ video, searchQuery, editMode, selected, onTo
                     <div className="absolute right-2 top-2 z-10">
                         {selected ? (
                             <div className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-500">
-                                <svg className="h-3 w-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                                </svg>
+                                <CheckIcon className="h-3 w-3 text-white" />
                             </div>
                         ) : (
                             <div className="h-5 w-5 rounded-full border-2 border-white bg-black/30" />
@@ -87,25 +86,7 @@ export default function VideoCard({ video, searchQuery, editMode, selected, onTo
                     />
                 ) : (
                     <div className="absolute inset-0 flex items-center justify-center">
-                        <svg
-                            className="h-10 w-10 text-zinc-300 dark:text-zinc-600"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                        >
-                            <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={1.5}
-                                d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"
-                            />
-                            <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={1.5}
-                                d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                            />
-                        </svg>
+                        <CirclePlayIcon className="h-10 w-10 text-zinc-300 dark:text-zinc-600" />
                     </div>
                 )}
 
