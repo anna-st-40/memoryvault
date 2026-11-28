@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { askMemories } from '@/lib/api';
 import type { RagAnswer } from '@/lib/types';
 import CitationCard from './CitationCard';
-import { Loader2Icon } from 'lucide-react';
+import { Loader2Icon, MessageSquareMoreIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -117,19 +117,7 @@ export default function AskPanel() {
             {/* Empty state */}
             {!answer && !error && !loading && (
                 <div className="flex flex-col items-center justify-center py-16 text-center">
-                    <svg
-                        className="mb-4 h-10 w-10 text-zinc-300 dark:text-zinc-600"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                    >
-                        <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={1.5}
-                            d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"
-                        />
-                    </svg>
+                    <MessageSquareMoreIcon className="mb-4 h-10 w-10 text-zinc-300 dark:text-zinc-600" />
                     <p className="text-sm text-zinc-400 dark:text-zinc-500">
                         Ask a question to search your memories
                     </p>

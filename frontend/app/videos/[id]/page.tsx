@@ -9,7 +9,7 @@ import { getVideo, getVideoTranscriptSegments, updateVideo, retranscribeVideo, g
 import type { Video, TranscriptSegment } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { SettingsIcon } from 'lucide-react';
+import { ChevronLeftIcon, SettingsIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SimpleTooltip } from '@/components/simple-tooltip';
@@ -232,19 +232,7 @@ export default function VideoDetailPage() {
                     href={backHref}
                     className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
                 >
-                    <svg
-                        className="h-4 w-4"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                    >
-                        <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M15 19l-7-7 7-7"
-                        />
-                    </svg>
+                    <ChevronLeftIcon className="h-4 w-4" />
                     {backLabel}
                 </Link>
             </div>

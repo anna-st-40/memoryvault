@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { ChevronRightIcon, Loader2Icon, RefreshCwIcon, TableIcon } from 'lucide-react';
+import { ChevronRightIcon, ClipboardCheckIcon, LayoutGridIcon, Loader2Icon, MapIcon, RefreshCwIcon, SettingsIcon, SparkleIcon, TableIcon } from 'lucide-react';
 import { triggerScan, triggerReindex, triggerRagIndex } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -11,51 +11,7 @@ import { SimpleTooltip } from '@/components/simple-tooltip';
 
 type ScanState = 'idle' | 'loading' | 'success' | 'error';
 
-function GridIcon() {
-    return (
-        <svg className="h-4.5 w-4.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75}
-                d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-        </svg>
-    );
-}
-
-function MapIcon() {
-    return (
-        <svg className="h-4.5 w-4.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75}
-                d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.553-.832L9 7m0 13l6-3m-6 3V7m6 10l5.447 2.724A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m-6 3l6-3" />
-        </svg>
-    );
-}
-
-function JobsIcon() {
-    return (
-        <svg className="h-4.5 w-4.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75}
-                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-        </svg>
-    );
-}
-
-
-function SparkleIcon() {
-    return (
-        <svg className="h-4.5 w-4.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75}
-                d="M12 2 C9.5 9.5 9.5 9.5 2 12 C9.5 14.5 9.5 14.5 12 22 C14.5 14.5 14.5 14.5 22 12 C14.5 9.5 14.5 9.5 12 2 Z" />
-        </svg>
-    );
-}
-
-function GearIcon() {
-    return (
-        <svg className="h-4.5 w-4.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-        </svg>
-    );
-}
+const NAV_ICON = "size-4.5 shrink-0";
 
 interface NavItemProps {
     href: string;
@@ -192,12 +148,12 @@ export default function Sidebar() {
 
                 {/* Nav */}
                 <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2">
-                    <NavItem href="/" active={pathname === '/'} collapsed={collapsed} label="Grid" icon={<GridIcon />} />
-                    <NavItem href="/map" active={pathname.startsWith('/map')} collapsed={collapsed} label="Map" icon={<MapIcon />} />
+                    <NavItem href="/" active={pathname === '/'} collapsed={collapsed} label="Grid" icon={<LayoutGridIcon className={NAV_ICON} />} />
+                    <NavItem href="/map" active={pathname.startsWith('/map')} collapsed={collapsed} label="Map" icon={<MapIcon className={NAV_ICON} />} />
                     {/* <NavItem href="/search" active={pathname.startsWith('/search')} collapsed={collapsed} label="Search" icon={<SearchIcon />} /> */}
-                    <NavItem href="/ask" active={pathname.startsWith('/ask')} collapsed={collapsed} label="Ask" icon={<SparkleIcon />} />
+                    <NavItem href="/ask" active={pathname.startsWith('/ask')} collapsed={collapsed} label="Ask" icon={<SparkleIcon className={NAV_ICON} />} />
                     <div className="flex-1" />
-                    <NavItem href="/jobs" active={pathname.startsWith('/jobs')} collapsed={collapsed} label="Jobs" icon={<JobsIcon />} />
+                    <NavItem href="/jobs" active={pathname.startsWith('/jobs')} collapsed={collapsed} label="Jobs" icon={<ClipboardCheckIcon className={NAV_ICON} />} />
                 </nav>
 
                 {/* Settings trigger */}
@@ -212,7 +168,7 @@ export default function Sidebar() {
                                         : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-50'
                                         } ${collapsed ? 'justify-center' : ''}`}
                                 >
-                                    <GearIcon />
+                                    <SettingsIcon className={NAV_ICON} />
                                     {!collapsed && <span className="truncate">Settings</span>}
                                 </button>
                             </PopoverTrigger>

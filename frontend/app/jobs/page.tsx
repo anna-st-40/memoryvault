@@ -277,10 +277,7 @@ export default function JobsPage() {
                         {/* Scan job table */}
                         {loading ? (
                             <div className="flex flex-1 items-center justify-center">
-                                <svg className="h-5 w-5 animate-spin text-zinc-400" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                                </svg>
+                                <Loader2Icon className="h-5 w-5 animate-spin text-zinc-400" />
                             </div>
                         ) : jobs.length === 0 ? (
                             <div className="flex flex-1 items-center justify-center">
@@ -364,10 +361,7 @@ export default function JobsPage() {
                         {/* Re-transcribe job table */}
                         {transcribeLoading ? (
                             <div className="flex flex-1 items-center justify-center">
-                                <svg className="h-5 w-5 animate-spin text-zinc-400" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                                </svg>
+                                <Loader2Icon className="h-5 w-5 animate-spin text-zinc-400" />
                             </div>
                         ) : visibleTranscribeJobs.length === 0 ? (
                             <div className="flex flex-1 items-center justify-center">
@@ -451,10 +445,7 @@ export default function JobsPage() {
                         {/* RAG job table */}
                         {ragLoading ? (
                             <div className="flex flex-1 items-center justify-center">
-                                <svg className="h-5 w-5 animate-spin text-zinc-400" fill="none" viewBox="0 0 24 24">
-                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                                </svg>
+                                <Loader2Icon className="h-5 w-5 animate-spin text-zinc-400" />
                             </div>
                         ) : visibleRagJobs.length === 0 ? (
                             <div className="flex flex-1 items-center justify-center">
