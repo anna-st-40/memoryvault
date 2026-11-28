@@ -173,7 +173,7 @@ export default function Home() {
     return (
         <div className="flex flex-col">
             {/* Search bar + toolbar */}
-            <div className="sticky top-0 z-10 bg-white dark:bg-zinc-950">
+            <div className="sticky top-0 z-10 bg-background">
                 <div className="flex h-14 items-center gap-3 px-4 pt-2 sm:px-6 lg:px-8">
                     <div className="w-full max-w-xl">
                         <div className="relative">

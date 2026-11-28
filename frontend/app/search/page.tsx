@@ -70,7 +70,7 @@ function SearchContent() {
 
     return (
         <div className="flex flex-1 flex-col">
-            <div className="sticky top-0 z-10 flex h-14 shrink-0 items-center border-b border-zinc-200 bg-white px-6 dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="sticky top-0 z-10 flex h-14 shrink-0 items-center border-b border-zinc-200 bg-background px-6 dark:border-zinc-800">
                 <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Semantic Search</h1>
             </div>
 

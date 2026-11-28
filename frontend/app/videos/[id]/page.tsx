@@ -202,7 +202,7 @@ export default function VideoDetailPage() {
 
     if (loading) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-white dark:bg-zinc-950">
+            <div className="flex min-h-screen items-center justify-center bg-background">
                 <p className="text-sm text-zinc-400">Loading...</p>
             </div>
         );
@@ -210,7 +210,7 @@ export default function VideoDetailPage() {
 
     if (error || !video) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-white dark:bg-zinc-950">
+            <div className="flex min-h-screen items-center justify-center bg-background">
                 <div className="max-w-md text-center">
                     <p className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">{error ?? 'Video not found.'}</p>
                     <Link
@@ -225,7 +225,7 @@ export default function VideoDetailPage() {
     }
 
     return (
-        <div className="flex flex-1 flex-col bg-white dark:bg-zinc-950">
+        <div className="flex flex-1 flex-col bg-background">
             {/* Header/Navigation */}
             <div className="flex h-14 shrink-0 items-center border-b border-zinc-200 px-6 dark:border-zinc-800">
                 <Link

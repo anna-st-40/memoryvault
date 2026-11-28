@@ -175,7 +175,7 @@ export default function JobsPage() {
     return (
         <div className="flex flex-1 flex-col">
             {/* Header */}
-            <div className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 px-6 dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 bg-background px-6 dark:border-zinc-800">
                 <h1 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">Background Jobs</h1>
                 <div className="flex items-center gap-2">
                     {jobType === 'scan' && hasScanErrors && (
