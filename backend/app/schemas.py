@@ -31,6 +31,15 @@ class VideoTagAdd(BaseModel):
     name: str | None = None
 
 
+class BulkVideoTagRequest(BaseModel):
+    """Add a tag to (or remove it from) several videos at once. Identify the tag by id, or by name to add
+    (creating it if needed)."""
+    video_ids: list[int]
+    tag_id: int | None = None
+    name: str | None = None
+    remove: bool = False
+
+
 class VideoBase(BaseModel):
     path: str
     filename: str

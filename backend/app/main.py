@@ -602,6 +602,43 @@ def add_video_tag(video_id: int, req: schemas.VideoTagAdd, db: Session = Depends
     return video
 
 
+@app.post("/videos/bulk-tags", response_model=list[schemas.Video])
+def bulk_video_tags(req: schemas.BulkVideoTagRequest, db: Session = Depends(get_db)):
+    """Apply or remove one tag across many videos in a single transaction; returns the updated videos."""
+    video_ids = list(dict.fromkeys(req.video_ids))
+    if not video_ids:
+        raise HTTPException(status_code=422, detail="video_ids cannot be empty")
+    videos = db.query(models.Video).filter(models.Video.id.in_(video_ids)).all()
+    if len(videos) != len(video_ids):
+        found = {v.id for v in videos}
+        raise HTTPException(status_code=404, detail=f"Videos not found: {[i for i in video_ids if i not in found]}")
+
+    if req.tag_id is not None:
+        tag = _get_tag_or_404(req.tag_id, db)
+    elif req.name is not None:
+        name = _normalize_tag_name(req.name)
+        tag = _find_tag_by_name(name, db)
+        if tag is None:
+            if req.remove:
+                raise HTTPException(status_code=404, detail="Tag not found")
+            tag = models.Tag(name=name, color=_next_tag_color(db))
+            db.add(tag)
+    else:
+        raise HTTPException(status_code=422, detail="Provide either tag_id or name")
+
+    for video in videos:
+        if req.remove:
+            video.tags = [t for t in video.tags if t.id != tag.id]
+        elif tag not in video.tags:
+            video.tags.append(tag)
+    db.commit()
+
+    by_id = {v.id: v for v in videos}
+    for video in videos:
+        db.refresh(video)
+    return [by_id[i] for i in video_ids]
+
+
 @app.delete("/videos/{video_id}/tags/{tag_id}", response_model=schemas.Video)
 def remove_video_tag(video_id: int, tag_id: int, db: Session = Depends(get_db)):
     video = _get_video_or_404(video_id, db)

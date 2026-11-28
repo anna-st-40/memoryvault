@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from 'react';
 import VideoCard from '@/components/VideoCard';
 import TagChip from '@/components/TagChip';
 import TagManagerModal from '@/components/TagManagerModal';
+import BulkTagPopover from '@/components/BulkTagPopover';
 import { getVideos, getScanStatus, triggerScan, concatenateVideos } from '@/lib/api';
 import type { Tag, Video } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
@@ -144,6 +145,16 @@ export default function Home() {
         });
     }
 
+    const selectedVideos = useMemo(
+        () => videos.filter(v => selectedIds.has(v.id)),
+        [videos, selectedIds],
+    );
+
+    function mergeUpdatedVideos(updated: Video[]) {
+        const byId = new Map(updated.map(v => [v.id, v]));
+        setVideos(prev => prev.map(v => byId.get(v.id) ?? v));
+    }
+
     const joinOrderedVideos = useMemo(() => {
         const selectionOrder = [...selectedIds];
         return [...videos]
@@ -255,6 +266,9 @@ export default function Home() {
                     </div>
 
                     <div className="ml-auto flex shrink-0 items-center gap-2">
+                        {editMode && (
+                            <BulkTagPopover videos={selectedVideos} onUpdated={mergeUpdatedVideos} />
+                        )}
                         {editMode && selectedIds.size >= 2 && (
                             <Button onClick={openJoinModal}>
                                 Join {selectedIds.size} videos

@@ -153,6 +153,18 @@ export async function addVideoTag(videoId: number, name: string): Promise<Video>
     return apiFetch<Video>(`/videos/${videoId}/tags`, { method: 'POST', body: JSON.stringify({ name }) });
 }
 
+/** Add a tag (by id, or by name, creating it if needed) to several videos, or remove it from them. */
+export async function bulkTagVideos(
+    videoIds: number[],
+    tag: { tagId: number } | { name: string },
+    remove = false,
+): Promise<Video[]> {
+    const body = 'tagId' in tag
+        ? { video_ids: videoIds, tag_id: tag.tagId, remove }
+        : { video_ids: videoIds, name: tag.name, remove };
+    return apiFetch<Video[]>('/videos/bulk-tags', { method: 'POST', body: JSON.stringify(body) });
+}
+
 export async function removeVideoTag(videoId: number, tagId: number): Promise<Video> {
     return apiFetch<Video>(`/videos/${videoId}/tags/${tagId}`, { method: 'DELETE' });
 }
