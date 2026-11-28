@@ -5,6 +5,15 @@ import VideoCard from '@/components/VideoCard';
 import { getVideos, triggerScan, concatenateVideos } from '@/lib/api';
 import type { Video } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 
 function sharedPrefix(names: string[]): string {
     if (!names.length) return '';
@@ -311,80 +320,83 @@ export default function Home() {
             </main>
 
             {/* Join modal */}
-            {showJoinModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-                    <div className="w-full max-w-md rounded-lg border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
-                        <div className="border-b border-zinc-200 px-6 py-4 dark:border-zinc-700">
-                            <h2 className="text-base font-medium text-zinc-900 dark:text-zinc-50">Join Videos</h2>
-                        </div>
+            <Dialog
+                open={showJoinModal}
+                onOpenChange={(open) => {
+                    if (!isJoining) setShowJoinModal(open);
+                }}
+            >
+                <DialogContent className="sm:max-w-md" showCloseButton={!isJoining}>
+                    <DialogHeader>
+                        <DialogTitle>Join Videos</DialogTitle>
+                        <DialogDescription className="text-xs">
+                            Videos will be joined in this order:
+                        </DialogDescription>
+                    </DialogHeader>
 
-                        <div className="px-6 py-4">
-                            <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
-                                Videos will be joined in this order:
-                            </p>
-                            <ol className="mb-5 space-y-1.5">
-                                {joinOrderedVideos.map((v, i) => (
-                                    <li key={v.id} className="flex items-start gap-2 text-sm">
-                                        <span className="shrink-0 text-zinc-400">{i + 1}.</span>
-                                        <span className="min-w-0">
-                                            <span className="block truncate text-zinc-800 dark:text-zinc-200">{v.title ?? v.filename}</span>
-                                            <span className="text-xs text-zinc-400">{formatRecordedAt(v.recorded_at, { withTime: true })}</span>
-                                        </span>
-                                    </li>
-                                ))}
-                            </ol>
-
-                            <div className="space-y-3">
-                                <label className="block">
-                                    <span className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                                        New filename
+                    <div>
+                        <ol className="mb-5 space-y-1.5">
+                            {joinOrderedVideos.map((v, i) => (
+                                <li key={v.id} className="flex items-start gap-2 text-sm">
+                                    <span className="shrink-0 text-zinc-400">{i + 1}.</span>
+                                    <span className="min-w-0">
+                                        <span className="block truncate text-zinc-800 dark:text-zinc-200">{v.title ?? v.filename}</span>
+                                        <span className="text-xs text-zinc-400">{formatRecordedAt(v.recorded_at, { withTime: true })}</span>
                                     </span>
-                                    <input
-                                        type="text"
-                                        value={joinFilename}
-                                        onChange={(e) => setJoinFilename(e.target.value)}
-                                        className="h-9 w-full rounded border border-zinc-200 bg-zinc-50 px-3 text-sm focus:border-zinc-400 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-50 dark:focus:border-zinc-500 dark:focus:bg-zinc-700"
-                                        disabled={isJoining}
-                                    />
-                                </label>
-                                <label className="block">
-                                    <span className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                                        Title <span className="font-normal text-zinc-400">(optional)</span>
-                                    </span>
-                                    <input
-                                        type="text"
-                                        value={joinTitle}
-                                        onChange={(e) => setJoinTitle(e.target.value)}
-                                        className="h-9 w-full rounded border border-zinc-200 bg-zinc-50 px-3 text-sm placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-500 dark:focus:bg-zinc-700"
-                                        disabled={isJoining}
-                                    />
-                                </label>
-                            </div>
+                                </li>
+                            ))}
+                        </ol>
 
-                            {joinError && (
-                                <p className="mt-3 text-xs text-red-600 dark:text-red-400">{joinError}</p>
-                            )}
+                        <div className="space-y-3">
+                            <label className="block">
+                                <span className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                                    New filename
+                                </span>
+                                <input
+                                    type="text"
+                                    value={joinFilename}
+                                    onChange={(e) => setJoinFilename(e.target.value)}
+                                    className="h-9 w-full rounded border border-zinc-200 bg-zinc-50 px-3 text-sm focus:border-zinc-400 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-50 dark:focus:border-zinc-500 dark:focus:bg-zinc-700"
+                                    disabled={isJoining}
+                                />
+                            </label>
+                            <label className="block">
+                                <span className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                                    Title <span className="font-normal text-zinc-400">(optional)</span>
+                                </span>
+                                <input
+                                    type="text"
+                                    value={joinTitle}
+                                    onChange={(e) => setJoinTitle(e.target.value)}
+                                    className="h-9 w-full rounded border border-zinc-200 bg-zinc-50 px-3 text-sm placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-zinc-500 dark:focus:bg-zinc-700"
+                                    disabled={isJoining}
+                                />
+                            </label>
                         </div>
 
-                        <div className="flex justify-end gap-2 border-t border-zinc-200 px-6 py-4 dark:border-zinc-700">
-                            <button
-                                onClick={() => setShowJoinModal(false)}
-                                disabled={isJoining}
-                                className="rounded border border-zinc-300 px-4 py-2 text-sm text-zinc-700 hover:border-zinc-400 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={handleJoin}
-                                disabled={isJoining || !joinFilename.trim()}
-                                className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-                            >
-                                {isJoining ? 'Joining…' : 'Join'}
-                            </button>
-                        </div>
+                        {joinError && (
+                            <p className="mt-3 text-xs text-red-600 dark:text-red-400">{joinError}</p>
+                        )}
                     </div>
-                </div>
-            )}
+
+                    <DialogFooter>
+                        <Button
+                            variant="outline"
+                            onClick={() => setShowJoinModal(false)}
+                            disabled={isJoining}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            onClick={handleJoin}
+                            disabled={isJoining || !joinFilename.trim()}
+                            className="bg-blue-600 text-white hover:bg-blue-700"
+                        >
+                            {isJoining ? 'Joining…' : 'Join'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

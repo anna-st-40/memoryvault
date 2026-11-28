@@ -8,6 +8,8 @@ import TranscriptDisplay from '@/components/TranscriptDisplay';
 import { getVideo, getVideoTranscriptSegments, updateVideo, retranscribeVideo, getRetranscribeJob } from '@/lib/api';
 import type { Video, TranscriptSegment } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { SettingsIcon } from 'lucide-react';
 
 export default function VideoDetailPage() {
     const params = useParams();
@@ -281,33 +283,32 @@ export default function VideoDetailPage() {
                     </div>
 
                     {/* Settings popover */}
-                    <div className="relative shrink-0 pt-2">
-                        <button
-                            onClick={() => setIsSettingsOpen((o) => !o)}
-                            className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                            title="Video settings"
-                        >
-                            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                            </svg>
-                        </button>
-                        {isSettingsOpen && (
-                            <div className="absolute right-0 top-full z-10 mt-1 w-64 rounded-lg border border-zinc-200 bg-white p-3 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+                    <div className="shrink-0 pt-2">
+                        <Popover open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
+                            <PopoverTrigger asChild>
+                                <button
+                                    className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                                    title="Video settings"
+                                    aria-label="Video settings"
+                                >
+                                    <SettingsIcon className="h-4 w-4" />
+                                </button>
+                            </PopoverTrigger>
+                            <PopoverContent align="end" className="w-64 gap-0 p-3">
                                 <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Re-transcribe</p>
                                 <p className="mb-2 text-xs text-zinc-400 dark:text-zinc-500">Replaces the current transcript, including any edits.</p>
                                 <button
                                     onClick={handleRetranscribe}
                                     disabled={isRetranscribing}
-                                    className="rounded border border-zinc-300 px-2 py-1 text-xs text-zinc-600 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-500 dark:hover:text-zinc-200 disabled:opacity-50"
+                                    className="self-start rounded border border-zinc-300 px-2 py-1 text-xs text-zinc-600 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-500 dark:hover:text-zinc-200 disabled:opacity-50"
                                 >
                                     {isRetranscribing ? (retranscribeJobId === null ? 'Queuing…' : 'Running…') : 'Run'}
                                 </button>
                                 {retranscribeStatus && (
                                     <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500">{retranscribeStatus}</p>
                                 )}
-                            </div>
-                        )}
+                            </PopoverContent>
+                        </Popover>
                     </div>
                 </div>
 

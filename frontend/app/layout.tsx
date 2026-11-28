@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Sidebar from "@/components/Sidebar";
+import { ThemeProvider } from "@/components/theme-provider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -27,12 +28,15 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
       <body className="flex h-screen overflow-hidden bg-zinc-50 dark:bg-zinc-950">
-        <Sidebar />
-        <div id="main-scroll" className="flex flex-1 flex-col overflow-y-auto">
-          {children}
-        </div>
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+          <Sidebar />
+          <div id="main-scroll" className="flex flex-1 flex-col overflow-y-auto">
+            {children}
+          </div>
+        </ThemeProvider>
       </body>
     </html>
   );
