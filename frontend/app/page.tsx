@@ -8,7 +8,9 @@ import BulkTagPopover from '@/components/BulkTagPopover';
 import { getVideos, getScanStatus, triggerScan, concatenateVideos } from '@/lib/api';
 import type { Tag, Video } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
-import { PencilIcon, SearchIcon, TagIcon } from 'lucide-react';
+import { FunnelIcon, PencilIcon, SearchIcon, TagIcon } from 'lucide-react';
+import { SimpleTooltip } from '@/components/simple-tooltip';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -38,6 +40,7 @@ export default function Home() {
     const [backendDown, setBackendDown] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [activeTagIds, setActiveTagIds] = useState<Set<number>>(new Set());
+    const [showFilters, setShowFilters] = useState(false);
     const [scanning, setScanning] = useState(false);
     const [scanMessage, setScanMessage] = useState<string | null>(null);
     const [scanActive, setScanActive] = useState(false);
@@ -245,14 +248,16 @@ export default function Home() {
     }, [videos, searchQuery, activeTagIds, tagCounts]);
 
     const hasActiveTagFilter = tagCounts.some(t => activeTagIds.has(t.tag.id));
+    const filterButtonLabel =
+        (showFilters ? 'Hide tag filters' : 'Show tag filters') + (hasActiveTagFilter ? ' (filter on)' : '');
 
     return (
         <div className="flex flex-col">
             {/* Search bar + toolbar */}
             <div className="sticky top-0 z-10 bg-background">
                 <div className="flex h-14 items-center gap-3 px-4 pt-2 sm:px-6 lg:px-8">
-                    <div className="w-full max-w-xl">
-                        <div className="relative">
+                    <div className="flex w-full max-w-xl items-center gap-2">
+                        <div className="relative flex-1">
                             <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
                                 type="search"
@@ -263,6 +268,28 @@ export default function Home() {
                                 className="h-9 pl-9"
                             />
                         </div>
+                        {tagCounts.length > 0 && (
+                            <SimpleTooltip label={filterButtonLabel}>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-lg"
+                                    onClick={() => setShowFilters(v => !v)}
+                                    aria-label={filterButtonLabel}
+                                    aria-expanded={showFilters}
+                                    aria-controls="tag-filter-row"
+                                    className={cn(
+                                        // Background on hover only, not while the row is open (ghost adds one for aria-expanded).
+                                        'aria-expanded:bg-transparent aria-expanded:hover:bg-muted dark:aria-expanded:hover:bg-muted/50',
+                                        // Colored whenever a tag filter is narrowing the grid, even with the row hidden.
+                                        hasActiveTagFilter
+                                            ? 'text-blue-600 hover:text-blue-700 aria-expanded:text-blue-600 dark:text-blue-400 dark:hover:text-blue-300 dark:aria-expanded:text-blue-400'
+                                            : showFilters ? 'text-foreground' : 'text-muted-foreground',
+                                    )}
+                                >
+                                    <FunnelIcon fill={hasActiveTagFilter ? 'currentColor' : 'none'} />
+                                </Button>
+                            </SimpleTooltip>
+                        )}
                     </div>
 
                     <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -302,8 +329,8 @@ export default function Home() {
                     </div>
                 </div>
 
-                {tagCounts.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 px-4 pb-1 pt-2 sm:px-6 lg:px-8">
+                {showFilters && tagCounts.length > 0 && (
+                    <div id="tag-filter-row" className="flex flex-wrap items-center gap-1.5 px-4 pb-1 pt-2 sm:px-6 lg:px-8">
                         {tagCounts.map(({ tag, count }) => (
                             <TagChip
                                 key={tag.id}
