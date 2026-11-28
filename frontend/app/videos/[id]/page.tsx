@@ -7,6 +7,7 @@ import VideoPlayer, { type VideoPlayerRef } from '@/components/VideoPlayer';
 import TranscriptDisplay from '@/components/TranscriptDisplay';
 import { getVideo, getVideoTranscriptSegments, updateVideo, retranscribeVideo } from '@/lib/api';
 import type { Video, TranscriptSegment } from '@/lib/types';
+import { formatRecordedAt } from '@/lib/dates';
 
 export default function VideoDetailPage() {
     const params = useParams();
@@ -239,11 +240,7 @@ export default function VideoDetailPage() {
                         )}
                         {video.recorded_at && (
                             <p className="text-sm text-zinc-400 dark:text-zinc-500">
-                                {new Date(video.recorded_at).toLocaleDateString('en-US', {
-                                    year: 'numeric',
-                                    month: 'long',
-                                    day: 'numeric',
-                                })}
+                                {formatRecordedAt(video.recorded_at)}
                             </p>
                         )}
                     </div>

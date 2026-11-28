@@ -4,18 +4,7 @@ import { useEffect, useState, useMemo } from 'react';
 import VideoCard from '@/components/VideoCard';
 import { getVideos, triggerScan, concatenateVideos } from '@/lib/api';
 import type { Video } from '@/lib/types';
-
-function formatDate(dateString: string | null): string {
-    if (!dateString) return 'Unknown date';
-    try {
-        const date = new Date(dateString);
-        const d = date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-        const t = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-        return `${d}, ${t}`;
-    } catch {
-        return dateString;
-    }
-}
+import { formatRecordedAt } from '@/lib/dates';
 
 function sharedPrefix(names: string[]): string {
     if (!names.length) return '';
@@ -339,7 +328,7 @@ export default function Home() {
                                         <span className="shrink-0 text-zinc-400">{i + 1}.</span>
                                         <span className="min-w-0">
                                             <span className="block truncate text-zinc-800 dark:text-zinc-200">{v.title ?? v.filename}</span>
-                                            <span className="text-xs text-zinc-400">{formatDate(v.recorded_at)}</span>
+                                            <span className="text-xs text-zinc-400">{formatRecordedAt(v.recorded_at, { withTime: true })}</span>
                                         </span>
                                     </li>
                                 ))}

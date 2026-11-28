@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import type { Video } from '@/lib/types';
+import { formatRecordedAt } from '@/lib/dates';
 
 interface VideoCardProps {
     video: Video;
@@ -16,20 +17,6 @@ function formatDuration(seconds: number | null): string {
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
     return `${mins}:${secs.toString().padStart(2, '0')}`;
-}
-
-function formatDate(dateString: string | null): string {
-    if (!dateString) return 'Unknown date';
-    try {
-        const date = new Date(dateString);
-        return date.toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-        });
-    } catch {
-        return dateString;
-    }
 }
 
 function getTranscriptExcerpt(transcript: string | null, query?: string): string {
@@ -136,7 +123,7 @@ export default function VideoCard({ video, searchQuery, editMode, selected, onTo
                     {video.title ?? video.filename}
                 </h3>
                 <p className="mb-3 text-xs text-zinc-400 dark:text-zinc-500">
-                    {formatDate(video.recorded_at)}
+                    {formatRecordedAt(video.recorded_at)}
                 </p>
                 <p className="line-clamp-2 text-xs text-zinc-500 dark:text-zinc-400">
                     {highlightQuery(excerpt, searchQuery)}

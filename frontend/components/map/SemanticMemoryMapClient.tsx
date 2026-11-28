@@ -6,6 +6,7 @@ import Image from 'next/image';
 import type { EChartsOption } from 'echarts';
 import type { SemanticMapPoint } from '@/lib/types';
 import SemanticMapDetailsPanel from './SemanticMapDetailsPanel';
+import { parseRecordedAt } from '@/lib/dates';
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), {
     ssr: false,
@@ -86,8 +87,8 @@ function formatDate(value?: string | null): string {
         return 'Unknown date';
     }
 
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) {
+    const parsed = parseRecordedAt(value);
+    if (!parsed) {
         return value;
     }
 

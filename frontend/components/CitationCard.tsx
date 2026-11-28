@@ -2,24 +2,11 @@
 
 import Link from 'next/link';
 import type { RagCitation } from '@/lib/types';
+import { formatRecordedAt } from '@/lib/dates';
 
 interface CitationCardProps {
     citation: RagCitation;
     index: number;
-}
-
-function formatDate(dateString: string | null): string {
-    if (!dateString) return 'Unknown date';
-    try {
-        const date = new Date(dateString);
-        return date.toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-        });
-    } catch {
-        return dateString;
-    }
 }
 
 function msToHms(ms: number): string {
@@ -104,7 +91,7 @@ export default function CitationCard({ citation, index }: CitationCardProps) {
                     </div>
 
                     <p className="mb-1 text-xs text-zinc-400 dark:text-zinc-500">
-                        {formatDate(citation.recorded_at)} · {startTime}–{endTime}
+                        {formatRecordedAt(citation.recorded_at)} · {startTime}–{endTime}
                     </p>
 
                     <p className="line-clamp-2 text-xs text-zinc-500 dark:text-zinc-400">

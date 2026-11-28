@@ -2,6 +2,7 @@
 
 import type { Video } from '@/lib/types';
 import VideoCard from './VideoCard';
+import { formatRecordedAt } from '@/lib/dates';
 
 interface TimelineViewProps {
     videos: Video[];
@@ -24,12 +25,7 @@ function groupVideosByDate(videos: Video[]): GroupedVideos {
         }
 
         try {
-            const date = new Date(video.recorded_at);
-            const key = date.toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-            });
+            const key = formatRecordedAt(video.recorded_at);
             if (!grouped[key]) grouped[key] = [];
             grouped[key].push(video);
         } catch {
