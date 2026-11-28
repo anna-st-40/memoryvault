@@ -1,15 +1,32 @@
 # worker
 
-Background processing service. Polls the database every 5 seconds for three types of pending jobs:
+Background processing service. Runs three independent loops, each polling the database (every `WORKER_POLL_INTERVAL` seconds, default 5):
+
+| Loop | Thread | Handles |
+|---|---|---|
+| Ingest | main thread + pool of `SCAN_INGEST_CONCURRENCY` (default 4) | ScanJob ingest stage, in parallel |
+| Transcription | `transcribe` | RetranscribeJob first, then ScanJob transcription, one at a time |
+| Indexing | `indexing` | ReindexJob, RagJob |
 
 ### 1. ScanJob — Video Ingestion & Transcription
 
-For each pending `ScanJob`:
-1. **Prepare** — remux MTS → MP4, move from `new/` to `raw/`, archive original to `originals/`
-2. **Transcribe** — WhisperX large-v3 (CPU by default)
-3. **Metadata** — extract duration and creation date via ffprobe
-4. **DB insert** — create `Video` and `TranscriptSegment` records
-5. **Thumbnail** — extract JPEG at 2.5s via ffmpeg
+A ScanJob goes through two stages, so every new file appears in the library within seconds and only waits in line for its transcript:
+
+```
+pending → ingesting → queued → transcribing → done
+              ↘ duplicate / error     ↘ error
+```
+
+**Ingest** (parallel):
+1. **Stability check + hash** — skip files still being copied; content-based dedup (identical files ingested at the same time are serialized by a per-hash lock)
+2. **Prepare** — remux MTS → MP4, move from `new/` to `raw/`, archive original to `originals/`
+3. **DB insert** — create the `Video` record (duration and creation date via ffprobe), transcript left empty
+4. **Thumbnail** — extract JPEG at 2.5s via ffmpeg
+
+Each stage's timing is recorded on the job: ingest is `started_at → ingested_at`, waiting in the queue is `ingested_at → transcribe_started_at`, and transcription is `transcribe_started_at → finished_at`. The Jobs page shows all three.
+
+**Transcription** (serial; shares one WhisperX large-v3 model, CPU by default):
+5. **Transcribe** — fill in `transcript_text` and `TranscriptSegment` records, then queue a RagJob
 
 ### 2. ReindexJob — Semantic Map Reindexing
 
@@ -25,15 +42,15 @@ For each pending `RagJob`:
 - **Embedding** — compute embeddings for each chunk for semantic search
 - **Storage** — save chunks and embeddings to database for retrieval
 
-On startup, any jobs left in `pending`/`processing` state (from a previous crash) are reset and reprocessed.
+On startup, jobs interrupted by a crash are reset: `ingesting` scan jobs go back to `pending` (ingest is safe to repeat), `transcribing` ones go back to `queued`.
 
 ## Key files
 
 ```
 app/
-  main.py                 — polling loops for all three job types
+  main.py                 — ingest dispatcher, transcription and indexing loops
   services/
-    scanner.py            — ScanJob pipeline implementation
+    scanner.py            — ScanJob ingest/transcribe stages, re-transcription
     semantic_indexing.py  — ReindexJob semantic map generation
     chunker.py            — transcript chunking for RAG
     rag_embedder.py       — embedding generation for RAG chunks

@@ -66,7 +66,7 @@ class VideoPatch(BaseModel):
 
 class Video(VideoBase):
     id: int
-    transcript_status: Literal["ready", "processing", "failed"] = "ready"
+    transcript_status: Literal["ready", "queued", "processing", "failed"] = "ready"
     tags: list[Tag] = []
     created_at: datetime
     updated_at: datetime | None = None
@@ -152,6 +152,8 @@ class ScanJobStatus(BaseModel):
     video_id: int | None = None
     enqueued_at: datetime
     started_at: datetime | None = None
+    ingested_at: datetime | None = None
+    transcribe_started_at: datetime | None = None
     finished_at: datetime | None = None
 
     class Config:
@@ -160,8 +162,11 @@ class ScanJobStatus(BaseModel):
 
 class ScanSummary(BaseModel):
     total: int
+    active: int  # pending + ingesting + queued + transcribing
     pending: int
-    processing: int
+    ingesting: int
+    queued: int
+    transcribing: int
     done: int
     duplicate: int
     error: int

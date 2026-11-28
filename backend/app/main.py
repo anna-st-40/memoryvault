@@ -115,27 +115,39 @@ def create_video(video: schemas.VideoCreate, db: Session = Depends(get_db)):
     return db_video
 
 
+# Scan job statuses that mean the job still has work to do.
+SCAN_ACTIVE_STATUSES = ("pending", "ingesting", "queued", "transcribing")
+
+
 def _attach_transcript_status(db: Session, videos: list[models.Video]) -> list[models.Video]:
     """Set `transcript_status` on each video (read by the response schema).
 
-    The worker inserts a video before transcribing it, leaving transcript_text NULL.
-    While a scan or re-transcribe job for it is queued or running the status is
-    "processing"; if none is left, transcription failed.
+    The worker adds a video to the library before transcribing it, leaving
+    transcript_text NULL. While it is being transcribed the status is
+    "processing"; while a scan or re-transcribe job for it is still waiting its
+    turn it is "queued"; if no job is left, transcription failed.
     """
     pending_ids = {v.id for v in videos if v.transcript_text is None}
-    active_ids: set[int] = set()
+    running_ids: set[int] = set()
+    waiting_ids: set[int] = set()
     if pending_ids:
-        for model in (models.ScanJob, models.RetranscribeJob):
-            rows = db.query(model.video_id).filter(
+        for model, running, waiting in (
+            (models.ScanJob, ("transcribing",), ("pending", "ingesting", "queued")),
+            (models.RetranscribeJob, ("processing",), ("pending",)),
+        ):
+            rows = db.query(model.video_id, model.status).filter(
                 model.video_id.in_(pending_ids),
-                model.status.in_(["pending", "processing"]),
+                model.status.in_(running + waiting),
             ).all()
-            active_ids.update(r[0] for r in rows)
+            for video_id, status in rows:
+                (running_ids if status in running else waiting_ids).add(video_id)
     for v in videos:
         if v.id not in pending_ids:
             v.transcript_status = "ready"
-        elif v.id in active_ids:
+        elif v.id in running_ids:
             v.transcript_status = "processing"
+        elif v.id in waiting_ids:
+            v.transcript_status = "queued"
         else:
             v.transcript_status = "failed"
     return videos
@@ -827,8 +839,11 @@ def get_scan_status(db: Session = Depends(get_db)):
     counts = Counter(statuses)
     return schemas.ScanSummary(
         total=len(statuses),
+        active=sum(counts.get(s, 0) for s in SCAN_ACTIVE_STATUSES),
         pending=counts.get("pending", 0),
-        processing=counts.get("processing", 0),
+        ingesting=counts.get("ingesting", 0),
+        queued=counts.get("queued", 0),
+        transcribing=counts.get("transcribing", 0),
         done=counts.get("done", 0),
         duplicate=counts.get("duplicate", 0),
         error=counts.get("error", 0),
@@ -854,8 +869,8 @@ def delete_scan_job(job_id: int, db: Session = Depends(get_db)):
     job = db.query(models.ScanJob).filter(models.ScanJob.id == job_id).first()
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    if job.status == "processing":
-        raise HTTPException(status_code=409, detail="Cannot delete a job that is currently processing")
+    if job.status in ("ingesting", "transcribing"):
+        raise HTTPException(status_code=409, detail="Cannot delete a job that is currently running")
     db.delete(job)
     db.commit()
     return {"message": "Deleted"}

@@ -1,29 +1,34 @@
 import json
 import logging
 import os
+import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 
-from sqlalchemy import text
 from memoryvault_shared.database import Base, engine, SessionLocal
 from memoryvault_shared import models
 from memoryvault_shared.migrations import upgrade_schema
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
-    format="%(asctime)s %(name)s %(levelname)s %(message)s",
+    format="%(asctime)s [%(threadName)s] %(name)s %(levelname)s %(message)s",
 )
 logger = logging.getLogger(__name__)
 
 POLL_INTERVAL = int(os.getenv("WORKER_POLL_INTERVAL", "5"))
+# How many new files are ingested (hashed, remuxed, thumbnailed, added to the
+# library) at once. Transcription always runs one file at a time.
+INGEST_CONCURRENCY = max(1, int(os.getenv("SCAN_INGEST_CONCURRENCY", "4")))
 
 
 def _startup_recovery() -> None:
     """Reset any pending/processing jobs left over from a previous worker crash."""
     db = SessionLocal()
     try:
+        # "processing" is the pre-split status; ingest resumes those safely.
         jobs = db.query(models.ScanJob).filter(
-            models.ScanJob.status.in_(["pending", "processing"])
+            models.ScanJob.status.in_(["ingesting", "processing"])
         ).all()
         for job in jobs:
             job.status = "pending"
@@ -31,7 +36,17 @@ def _startup_recovery() -> None:
             job.finished_at = None
         db.commit()
         if jobs:
-            logger.info("Startup: reset %d incomplete scan job(s) to pending", len(jobs))
+            logger.info("Startup: reset %d interrupted ingest job(s) to pending", len(jobs))
+
+        transcribing = db.query(models.ScanJob).filter(
+            models.ScanJob.status == "transcribing"
+        ).all()
+        for job in transcribing:
+            job.status = "queued"
+            job.transcribe_started_at = None
+        db.commit()
+        if transcribing:
+            logger.info("Startup: requeued %d interrupted transcription(s)", len(transcribing))
 
         reindex_jobs = db.query(models.ReindexJob).filter(
             models.ReindexJob.status.in_(["pending", "processing"])
@@ -69,44 +84,118 @@ def _startup_recovery() -> None:
         db.close()
 
 
-def _process_pending_jobs() -> int:
-    from app.services.scanner import process_job
+# ---------------------------------------------------------------------------
+# Ingest: claim pending scan jobs and run them on a thread pool
+# ---------------------------------------------------------------------------
 
+def _claim_pending_scan_jobs(limit: int) -> list[int]:
+    """Mark up to `limit` pending scan jobs as ingesting and return their ids."""
     db = SessionLocal()
     try:
-        job_ids = [
+        ids = [
             r[0] for r in db.query(models.ScanJob.id)
             .filter(models.ScanJob.status == "pending")
             .order_by(models.ScanJob.id.asc())
+            .limit(limit)
             .all()
         ]
+        claimed = []
+        for job_id in ids:
+            updated = db.query(models.ScanJob).filter(
+                models.ScanJob.id == job_id,
+                models.ScanJob.status == "pending",
+            ).update({
+                "status": "ingesting",
+                "started_at": datetime.now(timezone.utc),
+                "ingested_at": None,
+                "transcribe_started_at": None,
+                "finished_at": None,
+                "error_message": None,
+            }, synchronize_session=False)
+            if updated:
+                claimed.append(job_id)
+        db.commit()
+        return claimed
     finally:
         db.close()
 
-    for job_id in job_ids:
-        process_job(job_id)
 
-    return len(job_ids)
+def _run_ingest_dispatcher(transcribe_wakeup: threading.Event) -> None:
+    """Keep up to INGEST_CONCURRENCY ingest jobs running. Never returns."""
+    from app.services.scanner import ingest_job
+
+    slot_freed = threading.Event()
+
+    def ingest(job_id: int) -> None:
+        if ingest_job(job_id):
+            transcribe_wakeup.set()
+
+    in_flight: set[Future] = set()
+    with ThreadPoolExecutor(max_workers=INGEST_CONCURRENCY, thread_name_prefix="ingest") as pool:
+        while True:
+            slot_freed.clear()
+            in_flight = {f for f in in_flight if not f.done()}
+            free = INGEST_CONCURRENCY - len(in_flight)
+            if free > 0:
+                try:
+                    job_ids = _claim_pending_scan_jobs(free)
+                except Exception:
+                    logger.exception("Could not claim pending scan jobs")
+                    job_ids = []
+                for job_id in job_ids:
+                    future = pool.submit(ingest, job_id)
+                    future.add_done_callback(lambda _: slot_freed.set())
+                    in_flight.add(future)
+            # Wake early when a slot frees up so the next file starts right away.
+            slot_freed.wait(POLL_INTERVAL)
 
 
-def _process_pending_retranscribe_jobs() -> int:
-    from app.services.scanner import process_retranscribe_job
+# ---------------------------------------------------------------------------
+# Transcription: one job at a time, re-transcriptions first
+# ---------------------------------------------------------------------------
 
+def _next_job_id(model, status: str) -> int | None:
     db = SessionLocal()
     try:
-        job_ids = [
-            r[0] for r in db.query(models.RetranscribeJob.id)
-            .filter(models.RetranscribeJob.status == "pending")
-            .order_by(models.RetranscribeJob.id.asc())
-            .all()
-        ]
+        row = (
+            db.query(model.id)
+            .filter(model.status == status)
+            .order_by(model.id.asc())
+            .first()
+        )
+        return row[0] if row else None
     finally:
         db.close()
 
-    for job_id in job_ids:
-        process_retranscribe_job(job_id)
 
-    return len(job_ids)
+def _run_next_transcription() -> bool:
+    """Run one transcription. Returns False if there was nothing to do."""
+    from app.services.scanner import process_retranscribe_job, transcribe_job
+
+    # User-triggered re-transcriptions jump ahead of bulk scan jobs.
+    job_id = _next_job_id(models.RetranscribeJob, "pending")
+    if job_id is not None:
+        process_retranscribe_job(job_id)
+        return True
+
+    job_id = _next_job_id(models.ScanJob, "queued")
+    if job_id is not None:
+        transcribe_job(job_id)
+        return True
+
+    return False
+
+
+def _transcription_loop(wakeup: threading.Event) -> None:
+    while True:
+        wakeup.clear()
+        try:
+            did_work = _run_next_transcription()
+        except Exception:
+            logger.exception("Unexpected error in transcription loop")
+            did_work = False
+        if not did_work:
+            wakeup.wait(POLL_INTERVAL)
 
 
 def _process_pending_reindex_jobs() -> int:
@@ -215,29 +304,12 @@ def _process_pending_rag_jobs() -> int:
     return len(job_ids)
 
 
-if __name__ == "__main__":
-    Base.metadata.create_all(bind=engine)
-    upgrade_schema(engine)
+# ---------------------------------------------------------------------------
+# Indexing: semantic map reindex and RAG jobs
+# ---------------------------------------------------------------------------
 
-    logger.info("Worker started. Poll interval: %ds", POLL_INTERVAL)
-    _startup_recovery()
-
+def _indexing_loop() -> None:
     while True:
-        # User-triggered re-transcriptions run before bulk scan jobs.
-        try:
-            retranscribe_count = _process_pending_retranscribe_jobs()
-            if retranscribe_count:
-                logger.info("Processed %d re-transcribe job(s)", retranscribe_count)
-        except Exception:
-            logger.exception("Unexpected error in re-transcribe job loop")
-
-        try:
-            scan_count = _process_pending_jobs()
-            if scan_count:
-                logger.info("Processed %d scan job(s)", scan_count)
-        except Exception:
-            logger.exception("Unexpected error in scan job loop")
-
         try:
             reindex_count = _process_pending_reindex_jobs()
             if reindex_count:
@@ -253,3 +325,22 @@ if __name__ == "__main__":
             logger.exception("Unexpected error in RAG job loop")
 
         time.sleep(POLL_INTERVAL)
+
+
+if __name__ == "__main__":
+    Base.metadata.create_all(bind=engine)
+    upgrade_schema(engine)
+
+    logger.info(
+        "Worker started. Poll interval: %ds, ingest concurrency: %d",
+        POLL_INTERVAL, INGEST_CONCURRENCY,
+    )
+    _startup_recovery()
+
+    transcribe_wakeup = threading.Event()
+    threading.Thread(
+        target=_transcription_loop, args=(transcribe_wakeup,), name="transcribe", daemon=True
+    ).start()
+    threading.Thread(target=_indexing_loop, name="indexing", daemon=True).start()
+
+    _run_ingest_dispatcher(transcribe_wakeup)

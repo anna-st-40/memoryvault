@@ -87,13 +87,15 @@ export default function Home() {
     useEffect(() => {
         fetchVideos();
         getScanStatus()
-            .then((s) => setScanActive(s.pending + s.processing > 0))
-            .catch(() => {});
+            .then((s) => setScanActive(s.active > 0))
+            .catch(() => { });
     }, []);
 
     // Auto-refresh while anything is in flight: videos still being transcribed, or
     // queued scan jobs whose videos haven't been created yet.
-    const hasProcessingVideos = videos.some((v) => v.transcript_status === 'processing');
+    const hasProcessingVideos = videos.some(
+        (v) => v.transcript_status === 'processing' || v.transcript_status === 'queued'
+    );
     useEffect(() => {
         if (!hasProcessingVideos && !scanActive) return;
         let cancelled = false;
@@ -102,7 +104,7 @@ export default function Home() {
                 const [data, scan] = await Promise.all([getVideos(), getScanStatus()]);
                 if (cancelled) return;
                 setVideos(data);
-                setScanActive(scan.pending + scan.processing > 0);
+                setScanActive(scan.active > 0);
             } catch (err) {
                 console.error('Failed to refresh videos:', err);
             }

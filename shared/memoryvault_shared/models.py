@@ -83,7 +83,11 @@ class ScanJob(Base):
     video_id = Column(Integer, ForeignKey("videos.id"), nullable=True)
     file_hash = Column(String, nullable=True, index=True)
     enqueued_at = Column(DateTime(timezone=True), server_default=func.now())
+    # Stage timings: ingest = started_at → ingested_at, wait in queue =
+    # ingested_at → transcribe_started_at, transcription = transcribe_started_at → finished_at.
     started_at = Column(DateTime(timezone=True), nullable=True)
+    ingested_at = Column(DateTime(timezone=True), nullable=True)
+    transcribe_started_at = Column(DateTime(timezone=True), nullable=True)
     finished_at = Column(DateTime(timezone=True), nullable=True)
 
 

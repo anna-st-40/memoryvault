@@ -1,7 +1,7 @@
 """Background video scanner for MemoryVault.
 
-Processes ScanJob records from the database: remux/sort if needed, then runs
-the full pipeline (WhisperX transcription, thumbnail, DB insert).
+Processes ScanJob records from the database in two stages: ingest (remux/sort,
+DB insert, thumbnail — parallel) and transcription (WhisperX — one at a time).
 
 Directory roles:
   new/        Drop zone. Files here are sorted on next scan:
@@ -20,7 +20,10 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -272,19 +275,44 @@ def _compute_originals_target(source_path: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Worker (called from the polling loop — creates its own DB session)
+# Scan pipeline
+#
+# A ScanJob moves through two stages so new files show up in the library long
+# before they are transcribed:
+#
+#   pending → ingesting → queued → transcribing → done
+#                ↘ duplicate / error      ↘ error
+#
+# Ingest (stability check, hash/dedup, remux/move, Video insert, thumbnail) is
+# cheap and runs for several jobs in parallel. Transcription is CPU-heavy and
+# shares one WhisperX model, so it runs one job at a time.
 # ---------------------------------------------------------------------------
 
-def process_job(job_id: int) -> None:
+# Per-hash locks so two files with identical content that are ingested at the
+# same time can't both pass the duplicate check.
+_hash_locks: dict[str, threading.Lock] = {}
+_hash_locks_guard = threading.Lock()
+
+
+@contextmanager
+def _hash_lock(file_hash: str) -> Iterator[None]:
+    with _hash_locks_guard:
+        lock = _hash_locks.setdefault(file_hash, threading.Lock())
+    with lock:
+        yield
+
+
+def ingest_job(job_id: int) -> bool:
+    """Get a claimed ("ingesting") job's video into the library, ready to transcribe.
+
+    Thread-safe: creates its own DB session. Returns True if the job ended up
+    queued for transcription.
+    """
     db: Session = SessionLocal()
     try:
-        job = db.query(models.ScanJob).filter(models.ScanJob.id == job_id).first()
+        job = db.get(models.ScanJob, job_id)
         if job is None:
-            return
-
-        job.status = "processing"
-        job.started_at = datetime.now(timezone.utc)
-        db.commit()
+            return False
 
         source_path = str(job.source_path)
 
@@ -292,143 +320,51 @@ def process_job(job_id: int) -> None:
         stability_path = str(job.raw_path) if job.raw_path and os.path.exists(str(job.raw_path)) else source_path
         if not _is_stable(stability_path):
             _fail(db, job, "File failed stability check (size changed or file is empty)")
-            return
+            return False
 
-        # --- Content-based deduplication ---
         try:
             file_hash = _compute_file_hash(stability_path)
         except Exception as exc:
             _fail(db, job, f"Hash computation failed: {exc}")
-            return
+            return False
 
         job.file_hash = file_hash
         db.commit()
 
-        known = db.query(models.KnownFileHash).filter(
-            models.KnownFileHash.file_hash == file_hash
-        ).first()
-        # A job resumed after a worker restart already registered this hash for its own video.
-        resuming = known is not None and job.video_id is not None and known.video_id == job.video_id
-        if known is not None and not resuming:
-            target_id = known.absorbed_into_video_id or known.video_id
-            logger.info(
-                "Duplicate content detected for %s (hash seen before, original video_id=%s, absorbed_into=%s)",
-                source_path, known.video_id, known.absorbed_into_video_id,
-            )
-            job.status = "duplicate"
-            job.video_id = target_id
-            job.finished_at = datetime.now(timezone.utc)
-            db.commit()
+        with _hash_lock(file_hash):
+            # --- Content-based deduplication ---
+            existing_id = _existing_video_for_hash(db, file_hash, job)
+            if existing_id is not None:
+                _mark_duplicate(db, job, existing_id)
+                return False
 
-            # Remove the duplicate file from new/ so it doesn't accumulate there.
-            # Only delete the source; raw/ files are never touched here.
-            if job.needs_remux and os.path.exists(source_path):
+            # --- Prepare stage (new/ files only) ---
+            if job.needs_remux:
                 try:
-                    os.remove(source_path)
-                    logger.info("Removed duplicate source file: %s", source_path)
-                except OSError as exc:
-                    logger.warning("Could not remove duplicate source file %s: %s", source_path, exc)
-            return
-
-        # --- Prepare stage (new/ files only) ---
-        if job.needs_remux:
-            target_raw = _compute_raw_target(source_path)
-            ext = Path(source_path).suffix.lower()
-
-            try:
-                if ext == ".mts":
-                    if not os.path.exists(target_raw):
-                        _remux_mts(Path(source_path), Path(target_raw))
-                        logger.info("Remuxed %s → %s", source_path, target_raw)
-                    else:
-                        logger.info("Raw target already exists, skipping remux: %s", target_raw)
-
-                    originals_target = _compute_originals_target(source_path)
-                    if not os.path.exists(originals_target) and os.path.exists(source_path):
-                        Path(originals_target).parent.mkdir(parents=True, exist_ok=True)
-                        shutil.move(source_path, originals_target)
-                        logger.info("Archived original %s → %s", source_path, originals_target)
-                else:
-                    if not os.path.exists(target_raw):
-                        Path(target_raw).parent.mkdir(parents=True, exist_ok=True)
-                        shutil.move(source_path, target_raw)
-                        logger.info("Moved %s → %s", source_path, target_raw)
-                    else:
-                        logger.info("Raw target already exists, skipping move: %s", target_raw)
-            except Exception as exc:
-                _fail(db, job, f"Prepare stage failed: {exc}")
-                return
-
-            job.raw_path = target_raw
-            db.commit()
-
-        raw_path = str(job.raw_path)
-
-        # --- Reuse an existing record, or create one before transcribing ---
-        # The Video row is inserted before transcription so the video shows up in
-        # the library right away; transcript_text stays NULL until it's ready.
-        video = db.query(models.Video).filter(models.Video.path == raw_path).first()
-        if video is not None and video.transcript_text is not None:
-            logger.info("Video already in DB, skipping transcription: %s", raw_path)
-            job.status = "done"
-            job.video_id = video.id
-            job.finished_at = datetime.now(timezone.utc)
-            _upsert_rag_job(db, video.id)
-            db.commit()
-            return
-
-        metadata = _get_video_metadata(raw_path)
-        duration = metadata.get("duration")
-
-        if video is None:
-            try:
-                video = models.Video(
-                    path=raw_path,
-                    filename=Path(raw_path).name,
-                    title=_parse_filename_title(Path(raw_path).name),
-                    recorded_at=_get_recorded_at(raw_path),
-                    duration_sec=duration,
-                    transcript_text=None,
-                    thumbnail_path=None,
-                    file_hash=file_hash,
-                )
-                db.add(video)
+                    job.raw_path = _prepare_new_file(source_path)
+                except Exception as exc:
+                    _fail(db, job, f"Prepare stage failed: {exc}")
+                    return False
                 db.commit()
-                db.refresh(video)
-                # Link the job immediately so a restart resumes this video instead of
-                # treating its (soon-to-be-recorded) hash as a duplicate.
+
+            raw_path = str(job.raw_path)
+
+            # --- Reuse an existing record, or create one now ---
+            video = db.query(models.Video).filter(models.Video.path == raw_path).first()
+            if video is not None and video.transcript_text is not None:
+                logger.info("Video already in DB, skipping transcription: %s", raw_path)
+                job.video_id = video.id
+                _finish(db, job)
+                return False
+
+            if video is None:
+                video = _create_video(db, job, raw_path, file_hash)
+                if video is None:
+                    return False
+            else:
+                logger.info("Resuming ingest for existing video id=%d", video.id)
                 job.video_id = video.id
                 db.commit()
-            except Exception as exc:
-                db.rollback()
-                # Race: another job finished the same content between our dedup check and now.
-                existing_by_hash = db.query(models.Video).filter(
-                    models.Video.file_hash == file_hash
-                ).first()
-                if existing_by_hash is not None:
-                    logger.info(
-                        "Race-condition duplicate for %s, linking to existing video id=%d",
-                        raw_path, existing_by_hash.id,
-                    )
-                    job.status = "done"
-                    job.video_id = existing_by_hash.id
-                    job.finished_at = datetime.now(timezone.utc)
-                    db.commit()
-                    return
-                _fail(db, job, f"DB insert failed: {exc}")
-                return
-
-            # Record the hash so it persists even if this video is later deleted or concatenated.
-            try:
-                db.add(models.KnownFileHash(file_hash=file_hash, video_id=video.id))
-                db.commit()
-            except Exception:
-                db.rollback()  # hash already recorded (shouldn't happen, but harmless)
-        else:
-            logger.info("Resuming transcription for existing video id=%d", video.id)
-
-        job.video_id = video.id
-        db.commit()
 
         # --- Thumbnail ---
         if not video.thumbnail_path:
@@ -440,55 +376,188 @@ def process_job(job_id: int) -> None:
             except Exception as exc:
                 logger.warning("Thumbnail failed for %s: %s", raw_path, exc)
 
-        # --- Transcription ---
-        try:
-            transcription = _transcribe(raw_path)
-        except Exception as exc:
-            _fail(db, job, f"Transcription failed: {exc}")
-            return
-
-        if duration is not None:
-            transcription = _trim_hallucinations(transcription, duration)
-
-        # --- Transcript text + segments ---
-        try:
-            db.query(models.TranscriptSegment).filter(
-                models.TranscriptSegment.video_id == video.id
-            ).delete()
-            for seg in transcription.get("segments", []):
-                db.add(models.TranscriptSegment(
-                    video_id=video.id,
-                    segment_index=int(seg["id"]),
-                    start_ms=int(seg["start"] * 1000),
-                    end_ms=int(seg["end"] * 1000),
-                    original_text=str(seg["text"]),
-                ))
-            db.commit()
-        except Exception as exc:
-            db.rollback()
-            logger.warning("Segment insert failed for video %d: %s", video.id, exc)
-
-        video.transcript_text = transcription.get("text", "")
+        job.status = "queued"
+        job.ingested_at = datetime.now(timezone.utc)
         db.commit()
-
-        job.status = "done"
-        job.video_id = video.id
-        job.finished_at = datetime.now(timezone.utc)
-        _upsert_rag_job(db, video.id)
-        db.commit()
-        logger.info("Processed %s → Video id=%d", raw_path.split("/")[-1], video.id)
+        logger.info("Ingested %s → Video id=%d, queued for transcription", Path(raw_path).name, video.id)
+        return True
 
     except Exception:
-        logger.exception("Unexpected error processing job %d", job_id)
-        db.rollback()
-        try:
-            job = db.query(models.ScanJob).filter(models.ScanJob.id == job_id).first()
-            if job:
-                _fail(db, job, "Unexpected internal error")
-        except Exception:
-            pass
+        logger.exception("Unexpected error ingesting job %d", job_id)
+        _fail_by_id(db, job_id)
+        return False
     finally:
         db.close()
+
+
+def transcribe_job(job_id: int) -> None:
+    """Transcribe a "queued" job's video. Must only run on the transcription thread."""
+    db: Session = SessionLocal()
+    try:
+        job = db.get(models.ScanJob, job_id)
+        if job is None or job.status != "queued":
+            return
+
+        job.status = "transcribing"
+        job.transcribe_started_at = datetime.now(timezone.utc)
+        db.commit()
+
+        video = db.get(models.Video, job.video_id) if job.video_id is not None else None
+        if video is None:
+            _fail(db, job, "Video was removed before it could be transcribed")
+            return
+
+        # A re-transcribe job may have filled it in while this one was queued.
+        if video.transcript_text is None:
+            try:
+                transcription = _transcribe(str(video.path))
+            except Exception as exc:
+                _fail(db, job, f"Transcription failed: {exc}")
+                return
+            if video.duration_sec is not None:
+                transcription = _trim_hallucinations(transcription, video.duration_sec)
+            _replace_transcript(db, video, transcription)
+
+        _finish(db, job)
+        logger.info("Transcribed %s (video id=%d)", Path(str(video.path)).name, video.id)
+
+    except Exception:
+        logger.exception("Unexpected error transcribing job %d", job_id)
+        _fail_by_id(db, job_id)
+    finally:
+        db.close()
+
+
+def _existing_video_for_hash(db: Session, file_hash: str, job: models.ScanJob) -> int | None:
+    """Return the video id this content already belongs to, or None if it's new.
+
+    A job resumed after a restart already registered the hash for its own video;
+    that doesn't count as a duplicate.
+    """
+    known = db.query(models.KnownFileHash).filter(
+        models.KnownFileHash.file_hash == file_hash
+    ).first()
+    if known is not None:
+        if job.video_id is not None and known.video_id == job.video_id:
+            return None
+        return known.absorbed_into_video_id or known.video_id
+
+    # Videos that predate hash tracking (or were created by concatenation).
+    video = db.query(models.Video.id).filter(models.Video.file_hash == file_hash).first()
+    if video is not None and video[0] != job.video_id:
+        return video[0]
+    return None
+
+
+def _mark_duplicate(db: Session, job: models.ScanJob, video_id: int | None) -> None:
+    source_path = str(job.source_path)
+    logger.info("Duplicate content detected for %s (existing video_id=%s)", source_path, video_id)
+    job.status = "duplicate"
+    job.video_id = video_id
+    job.finished_at = datetime.now(timezone.utc)
+    db.commit()
+
+    # Remove the duplicate file from new/ so it doesn't accumulate there.
+    # Only delete the source; raw/ files are never touched here.
+    if job.needs_remux and os.path.exists(source_path):
+        try:
+            os.remove(source_path)
+            logger.info("Removed duplicate source file: %s", source_path)
+        except OSError as exc:
+            logger.warning("Could not remove duplicate source file %s: %s", source_path, exc)
+
+
+def _prepare_new_file(source_path: str) -> str:
+    """Move a file from new/ into raw/ (remuxing MTS), returning its raw/ path."""
+    target_raw = _compute_raw_target(source_path)
+    if Path(source_path).suffix.lower() == ".mts":
+        if not os.path.exists(target_raw):
+            _remux_mts(Path(source_path), Path(target_raw))
+            logger.info("Remuxed %s → %s", source_path, target_raw)
+        else:
+            logger.info("Raw target already exists, skipping remux: %s", target_raw)
+
+        originals_target = _compute_originals_target(source_path)
+        if not os.path.exists(originals_target) and os.path.exists(source_path):
+            Path(originals_target).parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(source_path, originals_target)
+            logger.info("Archived original %s → %s", source_path, originals_target)
+    else:
+        if not os.path.exists(target_raw):
+            Path(target_raw).parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(source_path, target_raw)
+            logger.info("Moved %s → %s", source_path, target_raw)
+        else:
+            logger.info("Raw target already exists, skipping move: %s", target_raw)
+    return target_raw
+
+
+def _create_video(
+    db: Session, job: models.ScanJob, raw_path: str, file_hash: str
+) -> models.Video | None:
+    """Insert the Video row (transcript_text stays NULL until transcription).
+
+    Returns None if the job was resolved some other way (failed or duplicate).
+    """
+    try:
+        video = models.Video(
+            path=raw_path,
+            filename=Path(raw_path).name,
+            title=_parse_filename_title(Path(raw_path).name),
+            recorded_at=_get_recorded_at(raw_path),
+            duration_sec=_get_video_metadata(raw_path).get("duration"),
+            transcript_text=None,
+            thumbnail_path=None,
+            file_hash=file_hash,
+        )
+        db.add(video)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        existing = db.query(models.Video.id).filter(models.Video.file_hash == file_hash).first()
+        if existing is not None:
+            _mark_duplicate(db, job, existing[0])
+        else:
+            _fail(db, job, f"DB insert failed: {exc}")
+        return None
+
+    # Link the job immediately so a restart resumes this video instead of
+    # treating its (soon-to-be-recorded) hash as a duplicate.
+    job.video_id = video.id
+    db.commit()
+
+    # Record the hash so it persists even if this video is later deleted or concatenated.
+    try:
+        db.add(models.KnownFileHash(file_hash=file_hash, video_id=video.id))
+        db.commit()
+    except Exception:
+        db.rollback()  # hash already recorded (shouldn't happen, but harmless)
+    return video
+
+
+def _replace_transcript(db: Session, video: models.Video, transcription: dict[str, Any]) -> None:
+    """Replace a video's transcript text and segments (does not commit)."""
+    video.transcript_text = transcription.get("text", "")
+    db.query(models.TranscriptSegment).filter(
+        models.TranscriptSegment.video_id == video.id
+    ).delete()
+    for seg in transcription.get("segments", []):
+        db.add(models.TranscriptSegment(
+            video_id=video.id,
+            segment_index=int(seg["id"]),
+            start_ms=int(seg["start"] * 1000),
+            end_ms=int(seg["end"] * 1000),
+            original_text=str(seg["text"]),
+        ))
+
+
+def _finish(db: Session, job: models.ScanJob) -> None:
+    job.status = "done"
+    job.error_message = None
+    job.finished_at = datetime.now(timezone.utc)
+    if job.video_id is not None:
+        _upsert_rag_job(db, job.video_id)
+    db.commit()
 
 
 def _upsert_rag_job(db: Session, video_id: int) -> None:
@@ -506,6 +575,16 @@ def _fail(db: Session, job: models.ScanJob, message: str) -> None:
     job.finished_at = datetime.now(timezone.utc)
     db.commit()
     logger.error("Job %d failed: %s", job.id, message)
+
+
+def _fail_by_id(db: Session, job_id: int) -> None:
+    db.rollback()
+    try:
+        job = db.get(models.ScanJob, job_id)
+        if job:
+            _fail(db, job, "Unexpected internal error")
+    except Exception:
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -543,18 +622,7 @@ def process_retranscribe_job(job_id: int) -> None:
             transcription = _trim_hallucinations(transcription, duration)
 
         # Replace transcript text and all segments (manual corrections are discarded).
-        video.transcript_text = transcription.get("text", "")
-        db.query(models.TranscriptSegment).filter(
-            models.TranscriptSegment.video_id == video.id
-        ).delete()
-        for seg in transcription.get("segments", []):
-            db.add(models.TranscriptSegment(
-                video_id=video.id,
-                segment_index=int(seg["id"]),
-                start_ms=int(seg["start"] * 1000),
-                end_ms=int(seg["end"] * 1000),
-                original_text=str(seg["text"]),
-            ))
+        _replace_transcript(db, video, transcription)
 
         # Old RAG chunks point at the deleted segments — queue a re-chunk/re-embed.
         rag_job = db.query(models.RagJob).filter(models.RagJob.video_id == video.id).first()

@@ -10,7 +10,7 @@ import { getVideo, getVideoTranscriptSegments, updateVideo, retranscribeVideo, g
 import type { Video, TranscriptSegment } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { ChevronLeftIcon, Loader2Icon, SettingsIcon } from 'lucide-react';
+import { ChevronLeftIcon, ClockIcon, Loader2Icon, SettingsIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SimpleTooltip } from '@/components/simple-tooltip';
@@ -67,12 +67,16 @@ export default function VideoDetailPage() {
     // While the worker is still transcribing, poll until the transcript lands.
     const transcriptStatus = video?.transcript_status;
     useEffect(() => {
-        if (transcriptStatus !== 'processing') return;
+        if (transcriptStatus !== 'processing' && transcriptStatus !== 'queued') return;
         let cancelled = false;
         const interval = setInterval(async () => {
             try {
                 const videoData = await getVideo(videoId);
-                if (cancelled || videoData.transcript_status === 'processing') return;
+                if (cancelled) return;
+                if (videoData.transcript_status === 'processing' || videoData.transcript_status === 'queued') {
+                    setVideo((v) => (v ? { ...v, transcript_status: videoData.transcript_status } : v));
+                    return;
+                }
                 const segmentsData = await getVideoTranscriptSegments(videoId);
                 if (cancelled) return;
                 setVideo(videoData);
@@ -354,6 +358,11 @@ export default function VideoDetailPage() {
                                     <p className="flex items-center justify-center gap-2 text-sm text-zinc-400 dark:text-zinc-500">
                                         <Loader2Icon className="h-4 w-4 animate-spin" />
                                         Transcript still processing…
+                                    </p>
+                                ) : video.transcript_status === 'queued' ? (
+                                    <p className="flex items-center justify-center gap-2 text-sm text-zinc-400 dark:text-zinc-500">
+                                        <ClockIcon className="h-4 w-4" />
+                                        Waiting to be transcribed…
                                     </p>
                                 ) : (
                                     <>
