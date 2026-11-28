@@ -6,15 +6,14 @@ import { useSearchParams } from 'next/navigation';
 import { semanticSearch } from '@/lib/api';
 import type { SemanticSearchResult } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
+import { formatSeconds } from '@/lib/time';
 import { CirclePlayIcon, Loader2Icon, SearchIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 function formatDuration(seconds: number | null): string {
     if (!seconds) return '';
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
+    return formatSeconds(seconds);
 }
 
 export default function SearchPage() {

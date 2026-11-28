@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { Video } from '@/lib/types';
 import TagChip from '@/components/TagChip';
 import { formatRecordedAt } from '@/lib/dates';
+import { formatSeconds } from '@/lib/time';
 import { CheckIcon, CircleAlertIcon, CirclePlayIcon, ClockIcon, Loader2Icon } from 'lucide-react';
 
 interface VideoCardProps {
@@ -18,9 +19,7 @@ interface VideoCardProps {
 
 function formatDuration(seconds: number | null): string {
     if (!seconds) return 'Unknown';
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
+    return formatSeconds(seconds);
 }
 
 function getTranscriptExcerpt(transcript: string | null, query?: string): string {

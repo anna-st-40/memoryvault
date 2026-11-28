@@ -3,26 +3,12 @@
 import Link from 'next/link';
 import type { RagCitation } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
+import { formatMs, formatSeconds } from '@/lib/time';
 import { CirclePlayIcon } from 'lucide-react';
 
 interface CitationCardProps {
     citation: RagCitation;
     index: number;
-}
-
-function msToHms(ms: number): string {
-    const s = Math.floor(ms / 1000);
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    const sec = s % 60;
-    if (h > 0) {
-        return `${h}:${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
-    }
-    return `${m}:${sec.toString().padStart(2, '0')}`;
-}
-
-function secToHms(sec: number): string {
-    return msToHms(Math.round(sec) * 1000);
 }
 
 function truncateSnippet(text: string, max = 200): string {
@@ -34,9 +20,9 @@ export default function CitationCard({ citation, index }: CitationCardProps) {
     const thumbnailUrl = citation.thumbnail_url
         ? `/api${citation.thumbnail_url}`
         : null;
-    const startTime = msToHms(citation.start_ms);
-    const endTime = msToHms(citation.end_ms);
-    const duration = citation.duration_sec != null ? secToHms(citation.duration_sec) : null;
+    const startTime = formatMs(citation.start_ms);
+    const endTime = formatMs(citation.end_ms);
+    const duration = citation.duration_sec != null ? formatSeconds(Math.round(citation.duration_sec)) : null;
     const matchPct = Math.round(citation.score * 100);
 
     return (

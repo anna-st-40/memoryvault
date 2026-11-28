@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { SemanticMapPoint } from '@/lib/types';
 import { parseRecordedAt } from '@/lib/dates';
+import { formatSeconds } from '@/lib/time';
 import { SquareArrowOutUpRightIcon } from 'lucide-react';
 
 interface SemanticMapDetailsPanelProps {
@@ -32,9 +33,7 @@ function formatDuration(seconds?: number | null): string {
         return 'Unknown';
     }
 
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
+    return formatSeconds(seconds);
 }
 
 export default function SemanticMapDetailsPanel({

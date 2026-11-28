@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import type { TranscriptSegment } from '@/lib/types';
+import { formatMs } from '@/lib/time';
 import { updateTranscriptSegment, deleteTranscriptSegment } from '@/lib/api';
 import {
     AlertDialog,
@@ -109,13 +110,6 @@ function TranscriptSegmentItem({
     const displayText = segment.corrected_text || segment.original_text;
     const hasCorrection = segment.corrected_text !== null;
 
-    const formatTime = (ms: number) => {
-        const seconds = Math.floor(ms / 1000);
-        const mins = Math.floor(seconds / 60);
-        const secs = seconds % 60;
-        return `${mins}:${secs.toString().padStart(2, '0')}`;
-    };
-
     const handleClick = () => {
         onClick();
         // Remove focus from the clicked element to prevent spacebar from scrolling
@@ -138,7 +132,7 @@ function TranscriptSegmentItem({
                     : 'text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300'
                     }`}
             >
-                {formatTime(segment.start_ms)}
+                {formatMs(segment.start_ms)}
             </button>
 
             {/* Text content */}
