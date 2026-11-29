@@ -8,7 +8,7 @@ import BulkTagPopover from '@/components/BulkTagPopover';
 import { getVideos, getScanStatus, triggerScan, concatenateVideos } from '@/lib/api';
 import type { Tag, Video } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
-import { EllipsisIcon, FunnelIcon, PencilIcon, SearchIcon, TagIcon } from 'lucide-react';
+import { EllipsisIcon, FunnelIcon, GripVerticalIcon, PencilIcon, SearchIcon, TagIcon } from 'lucide-react';
 import { useGridViewPrefs } from '@/lib/view-prefs';
 import {
     DropdownMenu,
@@ -58,6 +58,8 @@ export default function Home() {
     const [showJoinModal, setShowJoinModal] = useState(false);
     const [joinFilename, setJoinFilename] = useState('');
     const [joinTitle, setJoinTitle] = useState('');
+    const [joinOrder, setJoinOrder] = useState<number[]>([]);
+    const [dragIndex, setDragIndex] = useState<number | null>(null);
     const [isJoining, setIsJoining] = useState(false);
     const [joinError, setJoinError] = useState<string | null>(null);
     const [showTagManager, setShowTagManager] = useState(false);
@@ -184,7 +186,24 @@ export default function Home() {
             });
     }, [videos, selectedIds]);
 
+    // The order shown in the join modal, which the user can rearrange.
+    const joinVideos = useMemo(() => {
+        const byId = new Map(videos.map(v => [v.id, v]));
+        return joinOrder.map(id => byId.get(id)).filter((v): v is Video => !!v);
+    }, [videos, joinOrder]);
+
+    function moveJoinVideo(from: number, to: number) {
+        setJoinOrder(prev => {
+            if (to < 0 || to >= prev.length || from === to) return prev;
+            const next = [...prev];
+            const [item] = next.splice(from, 1);
+            next.splice(to, 0, item);
+            return next;
+        });
+    }
+
     function openJoinModal() {
+        setJoinOrder(joinOrderedVideos.map(v => v.id));
         const prefix = sharedPrefix(joinOrderedVideos.map(v => v.filename));
         setJoinFilename(prefix ? prefix + '_joined.mp4' : 'joined.mp4');
         setJoinTitle('');
@@ -196,7 +215,7 @@ export default function Home() {
         setIsJoining(true);
         setJoinError(null);
         try {
-            await concatenateVideos(joinOrderedVideos.map(v => v.id), joinFilename, joinTitle || undefined);
+            await concatenateVideos(joinOrder, joinFilename, joinTitle || undefined);
             setShowJoinModal(false);
             exitEditMode();
             await fetchVideos();
@@ -505,16 +524,39 @@ export default function Home() {
                     <DialogHeader>
                         <DialogTitle>Join Videos</DialogTitle>
                         <DialogDescription className="text-xs">
-                            Videos will be joined in this order:
+                            Videos will be joined in this order. Drag to rearrange.
                         </DialogDescription>
                     </DialogHeader>
 
                     <div>
                         <ol className="mb-5 space-y-1.5">
-                            {joinOrderedVideos.map((v, i) => (
-                                <li key={v.id} className="flex items-start gap-2 text-sm">
-                                    <span className="shrink-0 text-zinc-400">{i + 1}.</span>
-                                    <span className="min-w-0">
+                            {joinVideos.map((v, i) => (
+                                <li
+                                    key={v.id}
+                                    draggable={!isJoining}
+                                    onDragStart={(e) => {
+                                        setDragIndex(i);
+                                        e.dataTransfer.effectAllowed = 'move';
+                                    }}
+                                    onDragOver={(e) => {
+                                        if (dragIndex === null) return;
+                                        e.preventDefault();
+                                        if (dragIndex !== i) {
+                                            moveJoinVideo(dragIndex, i);
+                                            setDragIndex(i);
+                                        }
+                                    }}
+                                    onDragEnd={() => setDragIndex(null)}
+                                    onDrop={(e) => e.preventDefault()}
+                                    className={cn(
+                                        'flex items-center gap-2 rounded-md border border-transparent px-1 py-1 text-sm',
+                                        !isJoining && 'cursor-grab active:cursor-grabbing hover:border-zinc-200 dark:hover:border-zinc-700',
+                                        dragIndex === i && 'border-zinc-300 bg-zinc-50 opacity-60 dark:border-zinc-600 dark:bg-zinc-800',
+                                    )}
+                                >
+                                    <GripVerticalIcon className="size-4 shrink-0 text-zinc-300 dark:text-zinc-600" />
+                                    <span className="w-5 shrink-0 text-zinc-400">{i + 1}.</span>
+                                    <span className="min-w-0 flex-1">
                                         <span className="block truncate text-zinc-800 dark:text-zinc-200">{v.title ?? v.filename}</span>
                                         <span className="text-xs text-zinc-400">{formatRecordedAt(v.recorded_at, { withTime: true })}</span>
                                     </span>
