@@ -19,6 +19,8 @@ import type {
     RetranscribeJobStatus,
     Tag,
     TagWithCount,
+    FindOptions,
+    TranscriptFindResult,
 } from './types';
 
 const API_BASE_URL = '/api';
@@ -167,6 +169,28 @@ export async function bulkTagVideos(
 
 export async function removeVideoTag(videoId: number, tagId: number): Promise<Video> {
     return apiFetch<Video>(`/videos/${videoId}/tags/${tagId}`, { method: 'DELETE' });
+}
+
+// --- Transcript Find & Replace ---
+
+export async function findInTranscripts(find: string, options: FindOptions): Promise<TranscriptFindResult> {
+    return apiFetch<TranscriptFindResult>('/transcripts/find', {
+        method: 'POST',
+        body: JSON.stringify({ find, ...options }),
+    });
+}
+
+/** Replace in the given segments only; edits are saved as corrections, keeping the original text. */
+export async function replaceInTranscripts(
+    find: string,
+    replace: string,
+    options: FindOptions,
+    segmentIds: number[],
+): Promise<{ segments_changed: number; videos_changed: number }> {
+    return apiFetch('/transcripts/replace', {
+        method: 'POST',
+        body: JSON.stringify({ find, replace, ...options, segment_ids: segmentIds }),
+    });
 }
 
 // --- Scan Endpoints ---

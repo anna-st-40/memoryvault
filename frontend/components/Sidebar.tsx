@@ -3,11 +3,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { ChevronRightIcon, ClipboardCheckIcon, LayoutGridIcon, Loader2Icon, MapIcon, RefreshCwIcon, SettingsIcon, SparkleIcon, TableIcon } from 'lucide-react';
+import { ChevronRightIcon, ClipboardCheckIcon, LayoutGridIcon, Loader2Icon, MapIcon, RefreshCwIcon, ReplaceIcon, SettingsIcon, SparkleIcon, TableIcon } from 'lucide-react';
 import { triggerScan, triggerReindex, triggerRagIndex } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SimpleTooltip } from '@/components/simple-tooltip';
+import FindReplaceModal from '@/components/FindReplaceModal';
 
 type ScanState = 'idle' | 'loading' | 'success' | 'error';
 
@@ -46,6 +47,7 @@ function SettingsTooltip({ enabled, children }: { enabled: boolean; children: Re
 export default function Sidebar() {
     const [collapsed, setCollapsed] = useState(true);
     const [settingsOpen, setSettingsOpen] = useState(false);
+    const [findReplaceOpen, setFindReplaceOpen] = useState(false);
     const [scanState, setScanState] = useState<ScanState>('idle');
     const [scanMessage, setScanMessage] = useState('');
     const [reindexState, setReindexState] = useState<ScanState>('idle');
@@ -216,10 +218,22 @@ export default function Sidebar() {
                                     {ragIndexMessage}
                                 </p>
                             )}
+                            <Button
+                                variant="ghost"
+                                onClick={() => {
+                                    setSettingsOpen(false);
+                                    setFindReplaceOpen(true);
+                                }}
+                                className="h-9 w-full justify-start px-3 font-normal"
+                            >
+                                <ReplaceIcon />
+                                Find and replace
+                            </Button>
                         </PopoverContent>
                     </Popover>
                 </div>
             </aside>
+            <FindReplaceModal open={findReplaceOpen} onClose={() => setFindReplaceOpen(false)} />
         </>
     );
 }

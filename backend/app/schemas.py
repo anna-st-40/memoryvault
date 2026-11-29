@@ -25,6 +25,38 @@ class TagPatch(BaseModel):
     color: str | None = None
 
 
+class TranscriptFindRequest(BaseModel):
+    find: str
+    match_case: bool = False
+    whole_word: bool = True
+
+
+class TranscriptMatch(BaseModel):
+    """One transcript segment containing the search text; `spans` are [start, end) offsets into `text`."""
+    segment_id: int
+    video_id: int
+    video_title: str
+    start_ms: int
+    text: str
+    spans: list[tuple[int, int]]
+
+
+class TranscriptFindResponse(BaseModel):
+    matches: list[TranscriptMatch]
+    total_segments: int  # may exceed len(matches) when results are capped
+    total_occurrences: int
+
+
+class TranscriptReplaceRequest(TranscriptFindRequest):
+    replace: str
+    segment_ids: list[int]
+
+
+class TranscriptReplaceResponse(BaseModel):
+    segments_changed: int
+    videos_changed: int
+
+
 class VideoTagAdd(BaseModel):
     """Attach a tag to a video by id, or by name (creating the tag if it doesn't exist yet)."""
     tag_id: int | None = None

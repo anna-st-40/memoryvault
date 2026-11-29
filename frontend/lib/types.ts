@@ -14,6 +14,28 @@ export interface TagWithCount extends Tag {
     video_count: number;
 }
 
+/** A transcript segment containing the search text; `spans` are [start, end) offsets into `text`. */
+export interface TranscriptMatch {
+    segment_id: number;
+    video_id: number;
+    video_title: string;
+    start_ms: number;
+    text: string;
+    spans: [number, number][];
+}
+
+export interface TranscriptFindResult {
+    matches: TranscriptMatch[];
+    /** Can exceed matches.length when the backend caps results. */
+    total_segments: number;
+    total_occurrences: number;
+}
+
+export interface FindOptions {
+    match_case: boolean;
+    whole_word: boolean;
+}
+
 export interface Video {
     id: number;
     path: string;

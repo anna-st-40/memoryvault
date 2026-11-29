@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 from pathlib import Path
 import subprocess
 from fastapi import FastAPI, Depends, HTTPException
@@ -496,6 +497,98 @@ def delete_transcript_segment(segment_id: int, db: Session = Depends(get_db)):
     db.commit()
     _rebuild_transcript(video_id, db)
     return {"message": "Transcript segment deleted successfully"}
+
+# --- Transcript Find & Replace ---
+# Edits go into corrected_text, so the original transcription is always kept.
+
+FIND_MAX_LEN = 200
+FIND_RESULT_LIMIT = 500
+
+
+def _find_pattern(req: schemas.TranscriptFindRequest) -> re.Pattern[str]:
+    if not req.find.strip():
+        raise HTTPException(status_code=422, detail="Search text cannot be empty")
+    if len(req.find) > FIND_MAX_LEN:
+        raise HTTPException(status_code=422, detail=f"Search text must be at most {FIND_MAX_LEN} characters")
+    pattern = re.escape(req.find)
+    if req.whole_word:
+        # Lookarounds rather than \b, so phrases that start or end with punctuation still match.
+        pattern = rf"(?<!\w){pattern}(?!\w)"
+    return re.compile(pattern, 0 if req.match_case else re.IGNORECASE)
+
+
+def _candidate_segments(req: schemas.TranscriptFindRequest, db: Session):
+    """Segments whose current text might contain the search text (SQL LIKE prefilter, case-insensitive)."""
+    escaped = req.find.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    current_text = func.coalesce(models.TranscriptSegment.corrected_text, models.TranscriptSegment.original_text)
+    return (
+        db.query(models.TranscriptSegment, models.Video)
+        .join(models.Video, models.Video.id == models.TranscriptSegment.video_id)
+        .filter(current_text.ilike(f"%{escaped}%", escape="\\"))
+    )
+
+
+@app.post("/transcripts/find", response_model=schemas.TranscriptFindResponse)
+def find_in_transcripts(req: schemas.TranscriptFindRequest, db: Session = Depends(get_db)):
+    pattern = _find_pattern(req)
+    rows = (
+        _candidate_segments(req, db)
+        .order_by(models.Video.recorded_at.desc(), models.Video.id, models.TranscriptSegment.segment_index)
+        .all()
+    )
+    matches: list[schemas.TranscriptMatch] = []
+    total_segments = 0
+    total_occurrences = 0
+    for seg, video in rows:
+        text = seg.corrected_text or seg.original_text
+        spans = [m.span() for m in pattern.finditer(text)]
+        if not spans:
+            continue
+        total_segments += 1
+        total_occurrences += len(spans)
+        if len(matches) < FIND_RESULT_LIMIT:
+            matches.append(schemas.TranscriptMatch(
+                segment_id=seg.id,
+                video_id=video.id,
+                video_title=_build_title(video),
+                start_ms=seg.start_ms,
+                text=text,
+                spans=spans,
+            ))
+    return schemas.TranscriptFindResponse(
+        matches=matches, total_segments=total_segments, total_occurrences=total_occurrences
+    )
+
+
+@app.post("/transcripts/replace", response_model=schemas.TranscriptReplaceResponse)
+def replace_in_transcripts(req: schemas.TranscriptReplaceRequest, db: Session = Depends(get_db)):
+    pattern = _find_pattern(req)
+    if not req.segment_ids:
+        return schemas.TranscriptReplaceResponse(segments_changed=0, videos_changed=0)
+    segments = (
+        db.query(models.TranscriptSegment)
+        .filter(models.TranscriptSegment.id.in_(req.segment_ids))
+        .all()
+    )
+    changed_videos: set[int] = set()
+    segments_changed = 0
+    for seg in segments:
+        text = seg.corrected_text or seg.original_text
+        # A function replacement, so backslashes in the replacement text are taken literally.
+        new_text = pattern.sub(lambda _: req.replace, text)
+        if new_text == text:
+            continue
+        # Back to the original wording means there is no correction any more.
+        seg.corrected_text = None if new_text == seg.original_text else new_text
+        segments_changed += 1
+        changed_videos.add(seg.video_id)
+    db.commit()
+    for video_id in changed_videos:
+        _rebuild_transcript(video_id, db)
+    return schemas.TranscriptReplaceResponse(
+        segments_changed=segments_changed, videos_changed=len(changed_videos)
+    )
+
 
 # --- Tag Endpoints ---
 
