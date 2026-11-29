@@ -835,10 +835,13 @@ def trigger_scan(db: Session = Depends(get_db)):
 
 @app.get("/scan/status", response_model=schemas.ScanSummary)
 def get_scan_status(db: Session = Depends(get_db)):
-    statuses = [r[0] for r in db.query(models.ScanJob.status).all()]
-    counts = Counter(statuses)
+    counts = dict(
+        db.query(models.ScanJob.status, func.count(models.ScanJob.id))
+        .group_by(models.ScanJob.status)
+        .all()
+    )
     return schemas.ScanSummary(
-        total=len(statuses),
+        total=sum(counts.values()),
         active=sum(counts.get(s, 0) for s in SCAN_ACTIVE_STATUSES),
         pending=counts.get("pending", 0),
         ingesting=counts.get("ingesting", 0),

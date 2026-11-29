@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { getScanJobs, getScanStatus, retryScanErrors, deleteScanJob, getRagJobs, triggerRagIndex, getRetranscribeJobs } from '@/lib/api';
 import type { ScanJob, ScanSummary, RagJobStatus, RetranscribeJobStatus } from '@/lib/types';
 import { Loader2Icon, RefreshCwIcon, Trash2Icon } from 'lucide-react';
@@ -141,6 +141,13 @@ const SCAN_RUNNING_STATUSES = new Set(['ingesting', 'transcribing']);
 const RAG_ACTIVE_STATUSES = new Set(['pending', 'chunking', 'embedding']);
 const TRANSCRIBE_ACTIVE_STATUSES = new Set(['pending', 'processing']);
 
+// Background refresh intervals: fast while something is in flight, slow otherwise.
+const POLL_ACTIVE_MS = 3000;
+const POLL_IDLE_MS = 20000;
+
+// silent: refresh in place without swapping the table for the loading spinner.
+type LoadOptions = { silent?: boolean };
+
 export default function JobsPage() {
     const [jobType, setJobType] = useState<JobType>('scan');
 
@@ -164,40 +171,53 @@ export default function JobsPage() {
     const [transcribeFilter, setTranscribeFilter] = useState<Filter>('all');
     const [transcribeLoading, setTranscribeLoading] = useState(true);
 
-    const loadScan = useCallback(async () => {
-        setLoading(true);
+    // Each load bumps its counter; a response that is no longer the latest
+    // (e.g. a poll that started before the filter changed) is discarded.
+    const scanSeq = useRef(0);
+    const ragSeq = useRef(0);
+    const transcribeSeq = useRef(0);
+
+    const loadScan = useCallback(async ({ silent = false }: LoadOptions = {}) => {
+        const seq = ++scanSeq.current;
+        if (!silent) setLoading(true);
         try {
             const statusParam = filter === 'active' ? SCAN_ACTIVE_STATUSES : filter === 'error' ? 'error' : undefined;
             const [jobsData, summaryData] = await Promise.all([
                 getScanJobs({ status: statusParam, limit: 50 }),
                 getScanStatus(),
             ]);
+            if (seq !== scanSeq.current) return;
             setJobs(jobsData);
             setSummary(summaryData);
             setLoadedAt(Date.now());
         } finally {
-            setLoading(false);
+            if (seq === scanSeq.current) setLoading(false);
         }
     }, [filter]);
 
-    const loadRag = useCallback(async () => {
-        setRagLoading(true);
+    const loadRag = useCallback(async ({ silent = false }: LoadOptions = {}) => {
+        const seq = ++ragSeq.current;
+        if (!silent) setRagLoading(true);
         try {
             const statusParam = ragFilter === 'error' ? 'error' : undefined;
             const data = await getRagJobs({ status: statusParam });
+            if (seq !== ragSeq.current) return;
             setRagJobs(data);
         } finally {
-            setRagLoading(false);
+            if (seq === ragSeq.current) setRagLoading(false);
         }
     }, [ragFilter]);
 
-    const loadTranscribe = useCallback(async () => {
-        setTranscribeLoading(true);
+    const loadTranscribe = useCallback(async ({ silent = false }: LoadOptions = {}) => {
+        const seq = ++transcribeSeq.current;
+        if (!silent) setTranscribeLoading(true);
         try {
             const statusParam = transcribeFilter === 'error' ? 'error' : undefined;
-            setTranscribeJobs(await getRetranscribeJobs({ status: statusParam }));
+            const data = await getRetranscribeJobs({ status: statusParam });
+            if (seq !== transcribeSeq.current) return;
+            setTranscribeJobs(data);
         } finally {
-            setTranscribeLoading(false);
+            if (seq === transcribeSeq.current) setTranscribeLoading(false);
         }
     }, [transcribeFilter]);
 
@@ -207,6 +227,59 @@ export default function JobsPage() {
 
     const reloadCurrent = jobType === 'scan' ? loadScan : jobType === 'rag' ? loadRag : loadTranscribe;
     const currentLoading = jobType === 'scan' ? loading : jobType === 'rag' ? ragLoading : transcribeLoading;
+
+    const hasActiveJobs = jobType === 'scan'
+        ? (summary?.active ?? 0) > 0
+        : jobType === 'rag'
+            ? ragJobs.some(j => RAG_ACTIVE_STATUSES.has(j.status))
+            : transcribeJobs.some(j => TRANSCRIBE_ACTIVE_STATUSES.has(j.status));
+
+    // Poll the visible tab in the background. Each tick schedules the next one
+    // only after its request settles, so slow responses never stack up.
+    // Polling stops while the browser tab is hidden and resumes immediately on return.
+    useEffect(() => {
+        const interval = hasActiveJobs ? POLL_ACTIVE_MS : POLL_IDLE_MS;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let stopped = false;
+        let inFlight = false;
+
+        const schedule = () => {
+            clearTimeout(timer);
+            if (!stopped && document.visibilityState === 'visible') {
+                timer = setTimeout(tick, interval);
+            }
+        };
+
+        const tick = async () => {
+            if (inFlight) return;
+            inFlight = true;
+            try {
+                await reloadCurrent({ silent: true });
+            } catch {
+                // Transient failure; keep showing the last good data and try again next tick.
+            } finally {
+                inFlight = false;
+                schedule();
+            }
+        };
+
+        const onVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                clearTimeout(timer);
+                tick();
+            } else {
+                clearTimeout(timer);
+            }
+        };
+
+        schedule();
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => {
+            stopped = true;
+            clearTimeout(timer);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+        };
+    }, [reloadCurrent, hasActiveJobs]);
 
     const handleDelete = async (jobId: number) => {
         setDeletingIds(prev => new Set(prev).add(jobId));
@@ -298,7 +371,7 @@ export default function JobsPage() {
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={reloadCurrent}
+                        onClick={() => reloadCurrent()}
                         disabled={currentLoading}
                         className="text-muted-foreground"
                     >
