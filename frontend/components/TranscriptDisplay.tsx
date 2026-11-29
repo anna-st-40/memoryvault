@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, type ReactNode } from 'react';
 import type { TranscriptSegment } from '@/lib/types';
 import { formatMs } from '@/lib/time';
 import { updateTranscriptSegment, deleteTranscriptSegment } from '@/lib/api';
@@ -26,6 +26,8 @@ interface TranscriptDisplayProps {
     onSegmentClick: (startMs: number) => void;
     onSegmentUpdate: (segment: TranscriptSegment) => void;
     onSegmentDelete: (segmentId: number) => void;
+    /** Controls rendered on the right side of the header bar. */
+    actions?: ReactNode;
 }
 
 interface TranscriptSegmentItemProps {
@@ -221,6 +223,7 @@ export default function TranscriptDisplay({
     onSegmentClick,
     onSegmentUpdate,
     onSegmentDelete,
+    actions,
 }: TranscriptDisplayProps) {
     const currentTimeMs = currentTime * 1000;
 
@@ -230,10 +233,20 @@ export default function TranscriptDisplay({
             currentTimeMs >= segment.start_ms && currentTimeMs <= segment.end_ms
     )?.id;
 
+    const header = (
+        <div className="flex h-11 shrink-0 items-center justify-between border-b border-zinc-200 pr-2 pl-4 dark:border-zinc-800">
+            <h2 className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
+                Transcript
+            </h2>
+            {actions}
+        </div>
+    );
+
     if (segments.length === 0) {
         return (
-            <div className="rounded border border-zinc-200 p-8 text-center dark:border-zinc-800">
-                <p className="text-sm text-zinc-400 dark:text-zinc-500">
+            <div className="rounded border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+                {header}
+                <p className="p-8 text-center text-sm text-zinc-400 dark:text-zinc-500">
                     No transcript available.
                 </p>
             </div>
@@ -242,12 +255,7 @@ export default function TranscriptDisplay({
 
     return (
         <div className="flex h-[calc(100vh-12rem)] flex-col rounded border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-            {/* Header */}
-            <div className="border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-                <h2 className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
-                    Transcript
-                </h2>
-            </div>
+            {header}
 
             {/* Segments list */}
             <div className="flex-1 overflow-y-auto px-4 py-3">

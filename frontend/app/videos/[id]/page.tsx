@@ -9,8 +9,8 @@ import VideoTagEditor from '@/components/VideoTagEditor';
 import { getVideo, getVideoTranscriptSegments, updateVideo, retranscribeVideo, getRetranscribeJob } from '@/lib/api';
 import type { Video, TranscriptSegment } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { ChevronLeftIcon, ClockIcon, Loader2Icon, SettingsIcon } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { ChevronLeftIcon, ClockIcon, Loader2Icon, MoreHorizontalIcon, RefreshCwIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SimpleTooltip } from '@/components/simple-tooltip';
@@ -36,7 +36,6 @@ export default function VideoDetailPage() {
     const [retranscribeStatus, setRetranscribeStatus] = useState<string | null>(null);
     const [isRetranscribing, setIsRetranscribing] = useState(false);
     const [retranscribeJobId, setRetranscribeJobId] = useState<number | null>(null);
-    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const videoPlayerRef = useRef<VideoPlayerRef>(null);
     const titleInputRef = useRef<HTMLInputElement>(null);
 
@@ -303,40 +302,6 @@ export default function VideoDetailPage() {
                         )}
                         <VideoTagEditor video={video} onChange={setVideo} />
                     </div>
-
-                    {/* Settings popover */}
-                    <div className="shrink-0 pt-2">
-                        <Popover open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
-                            <SimpleTooltip label="Video settings">
-                                <PopoverTrigger asChild>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        aria-label="Video settings"
-                                        className="text-muted-foreground"
-                                    >
-                                        <SettingsIcon />
-                                    </Button>
-                                </PopoverTrigger>
-                            </SimpleTooltip>
-                            <PopoverContent align="end" className="w-64 gap-0 p-3">
-                                <p className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Re-transcribe</p>
-                                <p className="mb-2 text-xs text-zinc-400 dark:text-zinc-500">Replaces the current transcript, including any edits.</p>
-                                <Button
-                                    variant="outline"
-                                    size="xs"
-                                    onClick={handleRetranscribe}
-                                    disabled={isRetranscribing}
-                                    className="self-start"
-                                >
-                                    {isRetranscribing ? (retranscribeJobId === null ? 'Queuing…' : 'Running…') : 'Run'}
-                                </Button>
-                                {retranscribeStatus && (
-                                    <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500">{retranscribeStatus}</p>
-                                )}
-                            </PopoverContent>
-                        </Popover>
-                    </div>
                 </div>
 
                 <div className="flex gap-8">
@@ -397,6 +362,39 @@ export default function VideoDetailPage() {
                             onSegmentDelete={(segmentId: number) => {
                                 setSegments(segments.filter((s) => s.id !== segmentId));
                             }}
+                            actions={
+                                <DropdownMenu>
+                                    <SimpleTooltip label="More actions">
+                                        <DropdownMenuTrigger asChild>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                aria-label="Transcript actions"
+                                                className="text-muted-foreground"
+                                            >
+                                                <MoreHorizontalIcon />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                    </SimpleTooltip>
+                                    <DropdownMenuContent align="end" className="w-auto">
+                                        <DropdownMenuItem
+                                            disabled={isRetranscribing}
+                                            onSelect={(e) => {
+                                                // Keep the menu open so the spinner is visible.
+                                                e.preventDefault();
+                                                handleRetranscribe();
+                                            }}
+                                        >
+                                            {isRetranscribing ? (
+                                                <Loader2Icon className="animate-spin" />
+                                            ) : (
+                                                <RefreshCwIcon />
+                                            )}
+                                            Re-transcribe
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            }
                         />
                         )}
                     </div>
