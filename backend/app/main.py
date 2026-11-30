@@ -85,8 +85,10 @@ def _to_semantic_map_point_from_index(
     video_id = getattr(video, "id", "")
     map_x_raw = getattr(index_row, "map_x", 0.0)
     map_y_raw = getattr(index_row, "map_y", 0.0)
+    map_z_raw = getattr(index_row, "map_z", 0.0)
     map_x = float(map_x_raw) if isinstance(map_x_raw, (int, float)) else 0.0
     map_y = float(map_y_raw) if isinstance(map_y_raw, (int, float)) else 0.0
+    map_z = float(map_z_raw) if isinstance(map_z_raw, (int, float)) else 0.0
     summary_text = index_row.summary_text if isinstance(index_row.summary_text, str) else None
     recorded_at = video.recorded_at if isinstance(video.recorded_at, str) else None
     duration_sec = float(video.duration_sec) if isinstance(video.duration_sec, (int, float)) else None
@@ -96,6 +98,7 @@ def _to_semantic_map_point_from_index(
         id=str(video_id),
         x=map_x,
         y=map_y,
+        z=map_z,
         title=_build_title(video),
         summary=(summary_text or _build_summary(video)),
         date=recorded_at,
@@ -760,7 +763,11 @@ def read_semantic_map_points(db: Session = Depends(get_db)):
     indexed_rows = db.query(models.VideoSemanticIndex).all()
     indexed_by_video_id = {row.video_id: row for row in indexed_rows}
 
-    missing = [video.id for video in videos if video.id not in indexed_by_video_id]
+    # Rows without map_z predate the 3D map and need to be re-projected.
+    missing = [
+        video.id for video in videos
+        if video.id not in indexed_by_video_id or indexed_by_video_id[video.id].map_z is None
+    ]
     if missing:
         raise HTTPException(
             status_code=409,

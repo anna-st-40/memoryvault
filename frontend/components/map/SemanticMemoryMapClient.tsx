@@ -1,14 +1,20 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
-import type { EChartsOption } from 'echarts';
+import { useTheme } from 'next-themes';
+import { RotateCcw } from 'lucide-react';
+import type { ECharts, EChartsOption } from 'echarts';
 import type { SemanticMapPoint } from '@/lib/types';
 import SemanticMapDetailsPanel from './SemanticMapDetailsPanel';
 import { parseRecordedAt } from '@/lib/dates';
 
-const ReactECharts = dynamic(() => import('echarts-for-react'), {
+const ReactECharts = dynamic(async () => {
+    // echarts-gl registers the 3D chart types (grid3D, scatter3D) on the shared echarts instance.
+    await import('echarts-gl');
+    return import('echarts-for-react');
+}, {
     ssr: false,
     loading: () => (
         <div className="flex h-full min-h-125 items-center justify-center rounded-xl border border-zinc-200 bg-white text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
@@ -25,13 +31,16 @@ interface EChartEventPoint {
     componentType?: string;
     dataIndex?: number;
     data?: unknown;
-    event?: {
-        event?: {
-            clientX?: number;
-            clientY?: number;
-        };
-    };
 }
+
+// echarts-gl's default camera, which "Reset view" returns to. It's deliberately left out of the
+// chart option: every option update would otherwise snap the camera back to it.
+const DEFAULT_VIEW = {
+    alpha: 20,
+    beta: 40,
+    distance: 200,
+    center: [0, 0, 0],
+};
 
 function colorFromCluster(clusterLabel?: string | null): string {
     if (!clusterLabel) {
@@ -52,13 +61,6 @@ function getPointIdFromEvent(event: unknown, sourcePoints: SemanticMapPoint[]): 
 
     if (maybeEvent?.componentType !== 'series') {
         return null;
-    }
-
-    if (Array.isArray(maybeEvent?.data) && maybeEvent.data.length >= 3) {
-        const maybeId = maybeEvent.data[2];
-        if (typeof maybeId === 'string' || typeof maybeId === 'number') {
-            return String(maybeId);
-        }
     }
 
     if (
@@ -103,7 +105,13 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
     const [hoveredId, setHoveredId] = useState<string | null>(null);
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [hoverCardPosition, setHoverCardPosition] = useState<{ x: number; y: number } | null>(null);
-    const [mousePosition, setMousePosition] = useState<{ x: number; y: number } | null>(null);
+    const mousePositionRef = useRef<{ x: number; y: number } | null>(null);
+    // Set by the chart's mousemove when the cursor is over a point, and read (then cleared) by the
+    // container's mousemove that follows for the same native event.
+    const overPointRef = useRef(false);
+    const chartRef = useRef<ECharts | null>(null);
+    const { resolvedTheme } = useTheme();
+    const isDark = resolvedTheme === 'dark';
 
     const filteredPoints = points;
 
@@ -124,85 +132,96 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
     }, [points, hoveredId]);
 
     const chartOption = useMemo<EChartsOption>(() => {
+        const lineColor = isDark ? '#3f3f46' : '#d4d4d8';
+        const splitColor = isDark ? 'rgba(63, 63, 70, 0.45)' : 'rgba(212, 212, 216, 0.6)';
+        const axis = {
+            type: 'value',
+            name: '',
+            min: 'dataMin',
+            max: 'dataMax',
+            axisLine: { lineStyle: { color: lineColor } },
+            axisTick: { show: false },
+            axisLabel: { show: false },
+            splitLine: { lineStyle: { color: splitColor } },
+            axisPointer: { show: false },
+        };
+
+        // echarts-gl options (grid3D, scatter3D) aren't part of EChartsOption's types.
         return {
-            animationDuration: 220,
-            animationDurationUpdate: 160,
-            grid: {
-                left: 8,
-                right: 8,
-                top: 8,
-                bottom: 8,
-            },
-            xAxis: {
-                type: 'value',
-                show: false,
-                scale: true,
-            },
-            yAxis: {
-                type: 'value',
-                show: false,
-                scale: true,
-            },
             tooltip: {
                 show: false,
             },
-            dataZoom: [
-                {
-                    type: 'inside',
-                    xAxisIndex: 0,
-                    yAxisIndex: 0,
-                    zoomOnMouseWheel: true,
-                    moveOnMouseMove: true,
+            xAxis3D: axis,
+            yAxis3D: axis,
+            zAxis3D: axis,
+            grid3D: {
+                boxWidth: 100,
+                boxHeight: 100,
+                boxDepth: 100,
+                environment: 'none',
+                axisPointer: { show: false },
+                viewControl: {
+                    minDistance: 60,
+                    maxDistance: 500,
+                    rotateSensitivity: 1.2,
+                    zoomSensitivity: 1.2,
+                    panSensitivity: 1,
+                    // Left-drag rotates, right-drag pans, wheel zooms.
+                    rotateMouseButton: 'left',
+                    panMouseButton: 'right',
+                    animationDurationUpdate: 400,
                 },
-            ],
+            },
             series: [
                 {
-                    type: 'scatter',
+                    type: 'scatter3D',
                     data: filteredPoints.map((point) => {
                         const isSelected = point.id === selectedId;
 
                         return {
-                            value: [point.x, point.y, point.id],
+                            id: point.id,
+                            value: [point.x, point.y, point.z],
                             symbolSize: isSelected ? 18 : 10,
                             itemStyle: {
                                 color: colorFromCluster(point.clusterLabel),
                                 opacity: isSelected ? 1 : 0.84,
-                                borderColor: '#f4f4f5',
+                                borderColor: isDark ? '#18181b' : '#f4f4f5',
                                 borderWidth: isSelected ? 2.4 : 0.7,
                             },
                         };
                     }),
                     emphasis: {
-                        scale: true,
+                        label: { show: false },
+                        itemStyle: { opacity: 1 },
                     },
                 },
             ],
-        };
-    }, [filteredPoints, selectedId]);
+        } as unknown as EChartsOption;
+    }, [filteredPoints, selectedId, isDark]);
+
+    const resetView = useCallback(() => {
+        chartRef.current?.setOption({
+            grid3D: { viewControl: { ...DEFAULT_VIEW } },
+        } as unknown as EChartsOption);
+    }, []);
 
     const chartEvents = useMemo(() => {
+        const hoverPoint = (event: unknown) => {
+            const pointId = getPointIdFromEvent(event, filteredPoints);
+            if (!pointId) {
+                return;
+            }
+
+            overPointRef.current = true;
+            setHoveredId(pointId);
+            setHoverCardPosition(mousePositionRef.current);
+        };
+
+        // echarts-gl only fires mouseout when moving between two points, not from a point to empty
+        // space, so leaving a point is detected in the container's onMouseMove instead.
         return {
-            mouseover: (event: unknown) => {
-                const pointId = getPointIdFromEvent(event, filteredPoints);
-                if (!pointId) {
-                    return;
-                }
-
-                setHoveredId(pointId);
-
-                const chartEvent = event as EChartEventPoint;
-                const x = chartEvent.event?.event?.clientX;
-                const y = chartEvent.event?.event?.clientY;
-
-                if (typeof x === 'number' && typeof y === 'number') {
-                    setHoverCardPosition({ x, y });
-                    return;
-                }
-
-                if (mousePosition) {
-                    setHoverCardPosition(mousePosition);
-                }
-            },
+            mouseover: hoverPoint,
+            mousemove: hoverPoint,
             mouseout: () => {
                 setHoveredId(null);
                 setHoverCardPosition(null);
@@ -216,7 +235,7 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
                 setSelectedId(pointId);
             },
         };
-    }, [filteredPoints, mousePosition]);
+    }, [filteredPoints]);
 
     const hasPoints = points.length > 0;
     const hasFilteredResults = filteredPoints.length > 0;
@@ -241,17 +260,47 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
                     <div
                         className="relative min-h-135 rounded-xl border border-zinc-200 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
                         onMouseMove={(event) => {
-                            setMousePosition({ x: event.clientX, y: event.clientY });
+                            mousePositionRef.current = { x: event.clientX, y: event.clientY };
+                            if (overPointRef.current) {
+                                setHoverCardPosition(mousePositionRef.current);
+                            } else if (hoveredId) {
+                                setHoveredId(null);
+                                setHoverCardPosition(null);
+                            }
+                            overPointRef.current = false;
                         }}
+                        onMouseLeave={() => {
+                            setHoveredId(null);
+                            setHoverCardPosition(null);
+                        }}
+                        // Right-drag pans the 3D view, so keep the browser menu out of the way.
+                        onContextMenu={(event) => event.preventDefault()}
                     >
+                        {/* Merge (not replace) option updates so selecting a point keeps the current camera. */}
                         <ReactECharts
                             option={chartOption}
                             onEvents={chartEvents}
-                            style={{ width: '100%', height: '100%' }}
-                            notMerge
+                            onChartReady={(chart: ECharts) => {
+                                chartRef.current = chart;
+                            }}
+                            style={{ width: '100%', height: '100%', minHeight: 520 }}
                             lazyUpdate
                             opts={{ renderer: 'canvas' }}
                         />
+
+                        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-end justify-between gap-2">
+                            <p className="rounded-md bg-white/80 px-2 py-1 text-xs text-zinc-500 backdrop-blur-sm dark:bg-zinc-900/80 dark:text-zinc-400">
+                                Drag to rotate · Right-drag to pan · Scroll to zoom
+                            </p>
+                            <button
+                                type="button"
+                                onClick={resetView}
+                                className="pointer-events-auto inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white/90 px-2 py-1 text-xs font-medium text-zinc-700 shadow-sm backdrop-blur-sm hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                            >
+                                <RotateCcw className="size-3.5" />
+                                Reset view
+                            </button>
+                        </div>
 
                         {hoveredPoint && hoverCardPosition && (
                             <div

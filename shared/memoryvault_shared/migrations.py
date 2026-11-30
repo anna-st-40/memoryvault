@@ -15,6 +15,7 @@ _ADDED_COLUMNS: list[tuple[str, str, str]] = [
     ("tags", "color", "VARCHAR NOT NULL DEFAULT 'grey'"),
     ("scan_jobs", "ingested_at", "DATETIME"),
     ("scan_jobs", "transcribe_started_at", "DATETIME"),
+    ("video_semantic_index", "map_z", "FLOAT"),
 ]
 
 

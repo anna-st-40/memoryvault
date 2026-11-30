@@ -103,6 +103,7 @@ export interface SemanticMapPoint {
     id: string;
     x: number;
     y: number;
+    z: number;
     title: string;
     summary: string;
     date?: string | null;
