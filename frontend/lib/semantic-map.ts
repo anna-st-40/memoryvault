@@ -18,6 +18,7 @@ type RawSemanticMapPoint = {
     id?: string | number | null;
     x?: number | string | null;
     y?: number | string | null;
+    z?: number | string | null;
     title?: string | null;
     summary?: string | null;
     date?: string | null;
@@ -84,6 +85,7 @@ function adaptPoint(raw: RawSemanticMapPoint): SemanticMapPoint | null {
         id,
         x,
         y,
+        z: toNumber(raw.z) ?? 0,
         title: toNonEmptyString(raw.title) || `Video ${id}`,
         summary: toNonEmptyString(raw.summary) || '',
         date: toNonEmptyString(raw.date),

@@ -171,6 +171,8 @@ class VideoSemanticIndex(Base):
     embedding_dim = Column(Integer, nullable=True)
     map_x = Column(Float, nullable=False, default=0.0)
     map_y = Column(Float, nullable=False, default=0.0)
+    # Null until the row is re-projected by a 3D-aware indexing run.
+    map_z = Column(Float, nullable=True)
     cluster_id = Column(Integer, nullable=True)
     cluster_label = Column(String, nullable=True)
     summary_text = Column(String, nullable=True)

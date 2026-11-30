@@ -139,6 +139,7 @@ class SemanticMapPoint(BaseModel):
     id: str
     x: float
     y: float
+    z: float
     title: str
     summary: str
     date: str | None = None
