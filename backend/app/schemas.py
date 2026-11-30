@@ -151,7 +151,6 @@ class SemanticMapPoint(BaseModel):
 
 class SemanticMapReindexRequest(BaseModel):
     mode: Literal["full", "incremental"] = "incremental"
-    limit: int | None = None
 
 
 class SemanticMapReindexResponse(BaseModel):

@@ -31,15 +31,17 @@ Each stage's timing is recorded on the job: ingest is `started_at → ingested_a
 ### 2. ReindexJob — Semantic Map Reindexing
 
 For each pending `ReindexJob`:
-- Generate sentence embeddings for all (or new) videos
-- Cluster embeddings in 2D space using UMAP
+- Build one vector per video by averaging its transcript chunk embeddings (from the RagJob; no model runs here). Videos without embedded chunks are left off the map
+- Project the vectors to 3D with PCA and cluster them with KMeans
 - Populate `VideoSemanticIndex` for the semantic map visualization
+
+`incremental` recomputes only videos whose chunk embeddings changed; `full` recomputes all of them.
 
 ### 3. RagJob — RAG Indexing
 
 For each pending `RagJob`:
 - **Chunking** — split video transcript into overlapping chunks
-- **Embedding** — compute embeddings for each chunk for semantic search
+- **Embedding** — compute embeddings for each chunk via `memoryvault_shared.embeddings`, the only place documents are embedded. RAG search and the semantic map both read these vectors
 - **Storage** — save chunks and embeddings to database for retrieval
 
 On startup, jobs interrupted by a crash are reset: `ingesting` scan jobs go back to `pending` (ingest is safe to repeat), `transcribing` ones go back to `queued`.

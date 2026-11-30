@@ -1,34 +1,13 @@
-import json
 import logging
-import os
 from dataclasses import dataclass
 
 import numpy as np
 from sqlalchemy.orm import Session
 
 from memoryvault_shared import models
+from memoryvault_shared.embeddings import EMBEDDING_MODEL, decode_vector, embed_query
 
 logger = logging.getLogger(__name__)
-
-EMBEDDING_MODEL = os.getenv(
-    "EMBEDDING_MODEL",
-    "microsoft/harrier-oss-v1-0.6b",
-)
-
-# Harrier requires a task instruction on the query side; documents need no prefix
-_HARRIER_QUERY_PREFIX = "Instruct: Retrieve semantically similar text\nQuery: "
-
-_MODEL_CACHE: dict = {}
-
-
-def _get_model(model_name: str):
-    if model_name not in _MODEL_CACHE:
-        from sentence_transformers import SentenceTransformer  # noqa: PLC0415
-        logger.info("Loading RAG embedding model '%s'...", model_name)
-        _MODEL_CACHE[model_name] = SentenceTransformer(
-            model_name, model_kwargs={"dtype": "auto"}
-        )
-    return _MODEL_CACHE[model_name]
 
 
 class ModelMismatchError(RuntimeError):
@@ -90,24 +69,16 @@ def retrieve(
     chunk_objs = []
     vectors = []
     for chunk, video in rows:
-        try:
-            vec = json.loads(chunk.embedding_json)
+        vec = decode_vector(chunk.embedding_json)
+        if vec is not None:
             vectors.append(vec)
             chunk_objs.append((chunk, video))
-        except Exception:
-            continue
 
     if not vectors:
         return []
 
-    chunk_matrix = np.array(vectors, dtype=np.float32)
-
-    # Embed the query (L2-normalised to match stored vectors)
-    query_text = _HARRIER_QUERY_PREFIX + query
-    model = _get_model(current_model)
-    query_vec = model.encode(
-        [query_text], normalize_embeddings=True, show_progress_bar=False
-    )[0].astype(np.float32)
+    chunk_matrix = np.stack(vectors)
+    query_vec = embed_query(query)
 
     scores = chunk_matrix @ query_vec  # cosine similarity (both normalised)
 

@@ -51,7 +51,7 @@ All services share a single SQLite file at `./database/app.db` (WAL mode, safe f
 | `OLLAMA_URL` | backend | — | Base URL of your Ollama instance (e.g. `http://192.168.1.10:11434`) |
 | `OLLAMA_MODEL` | backend | `qwen3:8b` | Ollama model name to use |
 | `OLLAMA_TIMEOUT_SEC` | backend | `120` | Request timeout in seconds |
-| `EMBEDDING_MODEL` | backend | `microsoft/harrier-oss-v1-0.6b` | Embedding model for semantic search |
+| `EMBEDDING_MODEL` | backend, worker | `microsoft/harrier-oss-v1-0.6b` | Embedding model for transcript chunks and search queries. Changing it requires re-running RAG indexing |
 
 ### Ollama
 

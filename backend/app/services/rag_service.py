@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 
 from app import schemas
 from app.services.llm_client import OLLAMA_MODEL, chat
-from app.services.rag_retriever import EMBEDDING_MODEL, RagChunk, retrieve
+from app.services.rag_retriever import RagChunk, retrieve
+from memoryvault_shared.embeddings import EMBEDDING_MODEL
 
 logger = logging.getLogger(__name__)
 

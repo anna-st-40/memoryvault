@@ -1,4 +1,3 @@
-import json
 import logging
 import os
 import re
@@ -15,10 +14,9 @@ from collections import Counter
 
 from memoryvault_shared.database import Base, engine, get_db
 from memoryvault_shared import models
+from memoryvault_shared.embeddings import EMBEDDING_MODEL, current_chunk_embeddings, decode_vector, embed_query
 from memoryvault_shared.migrations import upgrade_schema
 from app import schemas
-
-_embedding_model = None # Lazy load the embedding model only when needed
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -763,10 +761,14 @@ def read_semantic_map_points(db: Session = Depends(get_db)):
     indexed_rows = db.query(models.VideoSemanticIndex).all()
     indexed_by_video_id = {row.video_id: row for row in indexed_rows}
 
-    # Rows without map_z predate the 3D map and need to be re-projected.
+    # Only videos with embedded transcript chunks belong on the map. Rows without
+    # map_z predate the 3D map and need to be re-projected.
+    embedded_video_ids = {
+        r[0] for r in current_chunk_embeddings(db, models.TranscriptChunk.video_id).distinct()
+    }
     missing = [
-        video.id for video in videos
-        if video.id not in indexed_by_video_id or indexed_by_video_id[video.id].map_z is None
+        video_id for video_id in embedded_video_ids
+        if video_id not in indexed_by_video_id or indexed_by_video_id[video_id].map_z is None
     ]
     if missing:
         raise HTTPException(
@@ -815,7 +817,7 @@ def read_semantic_map_status(db: Session = Depends(get_db)):
 
 @app.post("/semantic-map/reindex", response_model=schemas.ReindexJobStatus, status_code=202)
 def post_semantic_map_reindex(request: schemas.SemanticMapReindexRequest, db: Session = Depends(get_db)):
-    job = models.ReindexJob(mode=request.mode, limit=request.limit)
+    job = models.ReindexJob(mode=request.mode)
     db.add(job)
     db.commit()
     db.refresh(job)
@@ -835,27 +837,11 @@ def list_reindex_jobs(skip: int = 0, limit: int = 20, db: Session = Depends(get_
 
 @app.post("/semantic-map/search", response_model=list[schemas.SemanticSearchResult])
 def search_semantic_map(request: schemas.SemanticSearchRequest, db: Session = Depends(get_db)):
-    global _embedding_model
-
     index_rows = db.query(models.VideoSemanticIndex).all()
     if not index_rows:
         raise HTTPException(status_code=503, detail="No videos have been indexed yet. Run POST /semantic-map/reindex first.")
 
-    if _embedding_model is None:
-        from sentence_transformers import SentenceTransformer
-        from app.services.rag_retriever import EMBEDDING_MODEL
-        kwargs = {"model_kwargs": {"dtype": "auto"}} if "harrier" in EMBEDDING_MODEL else {}
-        _embedding_model = SentenceTransformer(EMBEDDING_MODEL, **kwargs)
-
-    import numpy as np
-
-    from app.services.rag_retriever import EMBEDDING_MODEL, _HARRIER_QUERY_PREFIX, _BGE_QUERY_PREFIX
-    query_text = request.query
-    if "harrier" in EMBEDDING_MODEL:
-        query_text = _HARRIER_QUERY_PREFIX + request.query
-    elif EMBEDDING_MODEL.startswith("BAAI/bge"):
-        query_text = _BGE_QUERY_PREFIX + request.query
-    query_vec = _embedding_model.encode([query_text], normalize_embeddings=True)[0]
+    query_vec = embed_query(request.query)
 
     video_ids = [row.video_id for row in index_rows]
     videos = db.query(models.Video).filter(models.Video.id.in_(video_ids)).all()
@@ -863,13 +849,9 @@ def search_semantic_map(request: schemas.SemanticSearchRequest, db: Session = De
 
     scored: list[tuple[float, models.VideoSemanticIndex]] = []
     for row in index_rows:
-        if not row.embedding_json:
-            continue
-        try:
-            doc_vec = np.array(json.loads(row.embedding_json), dtype=np.float32)
-        except (ValueError, TypeError):
-            continue
-        scored.append((float(np.dot(query_vec, doc_vec)), row))
+        doc_vec = decode_vector(row.embedding_json)
+        if doc_vec is not None:
+            scored.append((float(query_vec @ doc_vec), row))
 
     scored.sort(key=lambda x: x[0], reverse=True)
 
@@ -1085,7 +1067,7 @@ def get_rag_status(db: Session = Depends(get_db)):
         .filter(models.TranscriptChunk.embedding_status == "done")
         .first()
     )
-    model_name = first_embedded[0] if first_embedded else os.getenv("EMBEDDING_MODEL")
+    model_name = first_embedded[0] if first_embedded else EMBEDDING_MODEL
 
     return schemas.RagStatus(
         total_videos=total_videos,

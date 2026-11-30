@@ -223,11 +223,8 @@ def _process_pending_reindex_jobs() -> int:
             job.started_at = datetime.now(timezone.utc)
             db.commit()
 
-            mode = str(job.mode)
-            limit = int(job.limit) if job.limit is not None else None
-
             try:
-                result = reindex_semantic_map(db, mode=mode, limit=limit)
+                result = reindex_semantic_map(db, mode=str(job.mode))
                 job.status = "done"
                 job.result_json = json.dumps(result)
                 logger.info(
