@@ -14,8 +14,8 @@ import type {
     ScanSummary,
     SemanticSearchResult,
     RagAnswer,
-    RagStatus,
-    RagJobStatus,
+    EmbeddingStatus,
+    EmbeddingJobStatus,
     RetranscribeJobStatus,
     Tag,
     TagWithCount,
@@ -310,23 +310,25 @@ export async function askMemories(
     });
 }
 
-export async function getRagStatus(): Promise<RagStatus> {
-    return apiFetch<RagStatus>('/rag/status');
+// --- Embedding Endpoints ---
+
+export async function getEmbeddingStatus(): Promise<EmbeddingStatus> {
+    return apiFetch<EmbeddingStatus>('/embeddings/status');
 }
 
-export async function triggerRagIndex(
+export async function triggerEmbeddingIndex(
     videoId?: number
 ): Promise<{ enqueued: number; message: string }> {
-    return apiFetch<{ enqueued: number; message: string }>('/rag/index', {
+    return apiFetch<{ enqueued: number; message: string }>('/embeddings/index', {
         method: 'POST',
         body: JSON.stringify(videoId !== undefined ? { video_id: videoId } : {}),
     });
 }
 
-export async function getRagJobs(params?: { status?: string; limit?: number }): Promise<RagJobStatus[]> {
+export async function getEmbeddingJobs(params?: { status?: string; limit?: number }): Promise<EmbeddingJobStatus[]> {
     const query = new URLSearchParams();
     if (params?.status) query.set('status', params.status);
     if (params?.limit != null) query.set('limit', String(params.limit));
     const qs = query.size ? '?' + query : '';
-    return apiFetch<import('./types').RagJobStatus[]>(`/rag/jobs${qs}`);
+    return apiFetch<EmbeddingJobStatus[]>(`/embeddings/jobs${qs}`);
 }

@@ -1,7 +1,7 @@
 """Semantic map indexing.
 
 The map runs no model of its own. Each video's vector is the normalised mean of
-its transcript chunk embeddings (written by the RAG job, see
+its transcript chunk embeddings (written by the embedding job, see
 memoryvault_shared.embeddings), and those vectors are projected to 3D with PCA
 and clustered with KMeans. Videos without embedded chunks are left off the map.
 """

@@ -148,8 +148,8 @@ class TranscriptChunk(Base):
     __table_args__ = (UniqueConstraint("video_id", "chunk_index", name="uq_chunk_video_index"),)
 
 
-class RagJob(Base):
-    __tablename__ = "rag_jobs"
+class EmbeddingJob(Base):
+    __tablename__ = "embedding_jobs"
 
     id = Column(Integer, primary_key=True, index=True)
     video_id = Column(Integer, ForeignKey("videos.id"), unique=True, index=True, nullable=False)

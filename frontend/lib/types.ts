@@ -180,7 +180,9 @@ export interface RagAnswer {
     embedding_model: string;
 }
 
-export interface RagStatus {
+// --- Embedding types ---
+
+export interface EmbeddingStatus {
     total_videos: number;
     videos_with_chunks: number;
     videos_fully_embedded: number;
@@ -191,7 +193,7 @@ export interface RagStatus {
     embedding_model: string | null;
 }
 
-export interface RagJobStatus {
+export interface EmbeddingJobStatus {
     id: number;
     video_id: number;
     video_title: string | null;

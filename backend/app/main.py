@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from collections import Counter
 
-from memoryvault_shared.database import Base, engine, get_db
+from memoryvault_shared.database import engine, get_db
 from memoryvault_shared import models
 from memoryvault_shared.embeddings import EMBEDDING_MODEL, current_chunk_embeddings, decode_vector, embed_query
 from memoryvault_shared.migrations import upgrade_schema
@@ -23,8 +23,7 @@ logging.basicConfig(
     format="%(asctime)s %(name)s %(levelname)s %(message)s",
 )
 
-# Create database tables (new tables only), then add any columns newer code expects
-Base.metadata.create_all(bind=engine)
+# Rename/create tables and add any columns newer code expects
 upgrade_schema(engine)
 
 app = FastAPI(title="MemoryVault API", version="0.1.0")
@@ -974,35 +973,35 @@ def retry_scan_errors(db: Session = Depends(get_db)):
     return {"message": f"Requeued {len(jobs)} failed jobs"}
 
 
-# --- RAG Endpoints ---
+# --- Embedding Endpoints ---
 
 
-@app.post("/rag/index", response_model=schemas.RagIndexResponse, status_code=202)
-def trigger_rag_index(
-    request: schemas.RagIndexRequest = schemas.RagIndexRequest(),
+@app.post("/embeddings/index", response_model=schemas.EmbeddingIndexResponse, status_code=202)
+def trigger_embedding_index(
+    request: schemas.EmbeddingIndexRequest = schemas.EmbeddingIndexRequest(),
     db: Session = Depends(get_db),
 ):
-    """Create/reset RagJob records so the worker will pick them up."""
+    """Create/reset EmbeddingJob records so the worker will pick them up."""
     if request.video_id is not None:
         video = db.query(models.Video).filter(
             models.Video.id == request.video_id
         ).first()
         if video is None:
             raise HTTPException(status_code=404, detail="Video not found")
-        job = db.query(models.RagJob).filter(
-            models.RagJob.video_id == request.video_id
+        job = db.query(models.EmbeddingJob).filter(
+            models.EmbeddingJob.video_id == request.video_id
         ).first()
         if job is None:
-            job = models.RagJob(video_id=request.video_id, status="pending")
+            job = models.EmbeddingJob(video_id=request.video_id, status="pending")
             db.add(job)
         else:
             job.status = "pending"
             job.error_message = None
         db.commit()
-        return schemas.RagIndexResponse(enqueued=1, message="RAG indexing queued for 1 video")
+        return schemas.EmbeddingIndexResponse(enqueued=1, message="Embedding queued for 1 video")
 
     # Reset all existing jobs (including done) and create jobs for videos that have none
-    jobs = db.query(models.RagJob).all()
+    jobs = db.query(models.EmbeddingJob).all()
     for job in jobs:
         job.status = "pending"
         job.error_message = None
@@ -1010,21 +1009,21 @@ def trigger_rag_index(
         job.embedded_at = None
 
     all_video_ids = {r[0] for r in db.query(models.Video.id).all()}
-    existing_job_ids = {r[0] for r in db.query(models.RagJob.video_id).all()}
+    existing_job_ids = {r[0] for r in db.query(models.EmbeddingJob.video_id).all()}
     for vid in all_video_ids - existing_job_ids:
-        new_job = models.RagJob(video_id=vid, status="pending")
+        new_job = models.EmbeddingJob(video_id=vid, status="pending")
         db.add(new_job)
         jobs.append(new_job)
     db.commit()
 
-    return schemas.RagIndexResponse(
+    return schemas.EmbeddingIndexResponse(
         enqueued=len(jobs),
-        message=f"RAG indexing queued for {len(jobs)} video(s)",
+        message=f"Embedding queued for {len(jobs)} video(s)",
     )
 
 
-@app.get("/rag/status", response_model=schemas.RagStatus)
-def get_rag_status(db: Session = Depends(get_db)):
+@app.get("/embeddings/status", response_model=schemas.EmbeddingStatus)
+def get_embedding_status(db: Session = Depends(get_db)):
     total_videos = db.query(models.Video).count()
 
     videos_with_chunks = (
@@ -1069,7 +1068,7 @@ def get_rag_status(db: Session = Depends(get_db)):
     )
     model_name = first_embedded[0] if first_embedded else EMBEDDING_MODEL
 
-    return schemas.RagStatus(
+    return schemas.EmbeddingStatus(
         total_videos=total_videos,
         videos_with_chunks=videos_with_chunks,
         videos_fully_embedded=videos_fully_embedded,
@@ -1081,16 +1080,16 @@ def get_rag_status(db: Session = Depends(get_db)):
     )
 
 
-@app.get("/rag/jobs", response_model=list[schemas.RagJobStatus])
-def list_rag_jobs(status: str | None = None, limit: int = 200, db: Session = Depends(get_db)):
-    q = db.query(models.RagJob, models.Video.title, models.Video.filename).join(
-        models.Video, models.RagJob.video_id == models.Video.id
+@app.get("/embeddings/jobs", response_model=list[schemas.EmbeddingJobStatus])
+def list_embedding_jobs(status: str | None = None, limit: int = 200, db: Session = Depends(get_db)):
+    q = db.query(models.EmbeddingJob, models.Video.title, models.Video.filename).join(
+        models.Video, models.EmbeddingJob.video_id == models.Video.id
     )
     if status:
-        q = q.filter(models.RagJob.status == status)
-    rows = q.order_by(models.RagJob.created_at.desc()).limit(limit).all()
+        q = q.filter(models.EmbeddingJob.status == status)
+    rows = q.order_by(models.EmbeddingJob.created_at.desc()).limit(limit).all()
     return [
-        schemas.RagJobStatus(
+        schemas.EmbeddingJobStatus(
             id=job.id,
             video_id=job.video_id,
             video_title=title,
@@ -1105,6 +1104,8 @@ def list_rag_jobs(status: str | None = None, limit: int = 200, db: Session = Dep
         for job, title, filename in rows
     ]
 
+
+# --- RAG Endpoints ---
 
 @app.post("/rag/ask", response_model=schemas.RagAnswer)
 def rag_ask(request: schemas.RagAskRequest, db: Session = Depends(get_db)):

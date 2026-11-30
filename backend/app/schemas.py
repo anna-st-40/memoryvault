@@ -270,16 +270,18 @@ class RagAnswer(BaseModel):
     embedding_model: str
 
 
-class RagIndexRequest(BaseModel):
+# ── Embedding schemas ────────────────────────────────────────────────────────
+
+class EmbeddingIndexRequest(BaseModel):
     video_id: int | None = None
 
 
-class RagIndexResponse(BaseModel):
+class EmbeddingIndexResponse(BaseModel):
     enqueued: int
     message: str
 
 
-class RagStatus(BaseModel):
+class EmbeddingStatus(BaseModel):
     total_videos: int
     videos_with_chunks: int
     videos_fully_embedded: int
@@ -290,7 +292,7 @@ class RagStatus(BaseModel):
     embedding_model: str | None = None
 
 
-class RagJobStatus(BaseModel):
+class EmbeddingJobStatus(BaseModel):
     id: int
     video_id: int
     video_title: str | None = None

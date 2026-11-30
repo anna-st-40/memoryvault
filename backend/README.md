@@ -2,13 +2,13 @@
 
 FastAPI service. Handles all HTTP endpoints for video management, transcription jobs, semantic search, and RAG (Retrieval-Augmented Generation).
 
-Does **not** run transcription or file processing. It writes `ScanJob` and `RagJob` records to the database; the worker picks them up.
+Does **not** run transcription or file processing. It writes `ScanJob`, `EmbeddingJob` and `ReindexJob` records to the database; the worker picks them up.
 
 ## Key files
 
 ```
 app/
-  main.py                  — all HTTP endpoints (videos, transcripts, semantic map, RAG, scan jobs)
+  main.py                  — all HTTP endpoints (videos, transcripts, semantic map, embeddings, RAG, scan jobs)
   schemas.py               — Pydantic request/response models
   config.py                — shared config (RAW_DIR, parse_filename_title)
   services/

@@ -6,7 +6,7 @@ Background processing service. Runs three independent loops, each polling the da
 |---|---|---|
 | Ingest | main thread + pool of `SCAN_INGEST_CONCURRENCY` (default 4) | ScanJob ingest stage, in parallel |
 | Transcription | `transcribe` | RetranscribeJob first, then ScanJob transcription, one at a time |
-| Indexing | `indexing` | ReindexJob, RagJob |
+| Indexing | `indexing` | ReindexJob, EmbeddingJob |
 
 ### 1. ScanJob — Video Ingestion & Transcription
 
@@ -26,20 +26,20 @@ pending → ingesting → queued → transcribing → done
 Each stage's timing is recorded on the job: ingest is `started_at → ingested_at`, waiting in the queue is `ingested_at → transcribe_started_at`, and transcription is `transcribe_started_at → finished_at`. The Jobs page shows all three.
 
 **Transcription** (serial; shares one WhisperX large-v3 model, CPU by default):
-5. **Transcribe** — fill in `transcript_text` and `TranscriptSegment` records, then queue a RagJob
+5. **Transcribe** — fill in `transcript_text` and `TranscriptSegment` records, then queue an EmbeddingJob
 
 ### 2. ReindexJob — Semantic Map Reindexing
 
 For each pending `ReindexJob`:
-- Build one vector per video by averaging its transcript chunk embeddings (from the RagJob; no model runs here). Videos without embedded chunks are left off the map
+- Build one vector per video by averaging its transcript chunk embeddings (from the EmbeddingJob; no model runs here). Videos without embedded chunks are left off the map
 - Project the vectors to 3D with PCA and cluster them with KMeans
 - Populate `VideoSemanticIndex` for the semantic map visualization
 
 `incremental` recomputes only videos whose chunk embeddings changed; `full` recomputes all of them.
 
-### 3. RagJob — RAG Indexing
+### 3. EmbeddingJob — Transcript Embedding
 
-For each pending `RagJob`:
+For each pending `EmbeddingJob`:
 - **Chunking** — split video transcript into overlapping chunks
 - **Embedding** — compute embeddings for each chunk via `memoryvault_shared.embeddings`, the only place documents are embedded. RAG search and the semantic map both read these vectors
 - **Storage** — save chunks and embeddings to database for retrieval
@@ -54,6 +54,6 @@ app/
   services/
     scanner.py            — ScanJob ingest/transcribe stages, re-transcription
     semantic_indexing.py  — ReindexJob semantic map generation
-    chunker.py            — transcript chunking for RAG
-    rag_embedder.py       — embedding generation for RAG chunks
+    chunker.py            — transcript chunking
+    chunk_embedder.py     — embedding generation for transcript chunks
 ```

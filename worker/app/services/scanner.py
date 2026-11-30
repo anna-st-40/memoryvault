@@ -556,17 +556,17 @@ def _finish(db: Session, job: models.ScanJob) -> None:
     job.error_message = None
     job.finished_at = datetime.now(timezone.utc)
     if job.video_id is not None:
-        _upsert_rag_job(db, job.video_id)
+        _upsert_embedding_job(db, job.video_id)
     db.commit()
 
 
-def _upsert_rag_job(db: Session, video_id: int) -> None:
-    """Create a pending RagJob for video_id if one doesn't already exist."""
-    existing = db.query(models.RagJob).filter(
-        models.RagJob.video_id == video_id
+def _upsert_embedding_job(db: Session, video_id: int) -> None:
+    """Create a pending EmbeddingJob for video_id if one doesn't already exist."""
+    existing = db.query(models.EmbeddingJob).filter(
+        models.EmbeddingJob.video_id == video_id
     ).first()
     if existing is None:
-        db.add(models.RagJob(video_id=video_id, status="pending"))
+        db.add(models.EmbeddingJob(video_id=video_id, status="pending"))
 
 
 def _fail(db: Session, job: models.ScanJob, message: str) -> None:
@@ -624,15 +624,15 @@ def process_retranscribe_job(job_id: int) -> None:
         # Replace transcript text and all segments (manual corrections are discarded).
         _replace_transcript(db, video, transcription)
 
-        # Old RAG chunks point at the deleted segments — queue a re-chunk/re-embed.
-        rag_job = db.query(models.RagJob).filter(models.RagJob.video_id == video.id).first()
-        if rag_job is None:
-            db.add(models.RagJob(video_id=video.id, status="pending"))
+        # Old chunks point at the deleted segments — queue a re-chunk/re-embed.
+        embedding_job = db.query(models.EmbeddingJob).filter(models.EmbeddingJob.video_id == video.id).first()
+        if embedding_job is None:
+            db.add(models.EmbeddingJob(video_id=video.id, status="pending"))
         else:
-            rag_job.status = "pending"
-            rag_job.error_message = None
-            rag_job.chunked_at = None
-            rag_job.embedded_at = None
+            embedding_job.status = "pending"
+            embedding_job.error_message = None
+            embedding_job.chunked_at = None
+            embedding_job.embedded_at = None
 
         job.status = "done"
         job.error_message = None

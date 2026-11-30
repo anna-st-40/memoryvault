@@ -62,7 +62,7 @@ def retrieve(
         raise ModelMismatchError(
             f"Stored embeddings use '{first_chunk.embedding_model}' but "
             f"EMBEDDING_MODEL is '{current_model}'. "
-            "Re-run POST /rag/index to regenerate embeddings."
+            "Re-run POST /embeddings/index to regenerate embeddings."
         )
 
     # Build chunk matrix

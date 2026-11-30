@@ -1,7 +1,7 @@
 """The single embedding pathway shared by RAG and the semantic map.
 
-Transcript chunks are the only documents that get embedded (by the worker's RAG
-job). Everything else derives from those stored vectors: RAG retrieval searches
+Transcript chunks are the only documents that get embedded (by the worker's
+embedding job). Everything else derives from those stored vectors: RAG retrieval searches
 them directly, and the semantic map averages them into one vector per video.
 Queries are embedded here too, so every vector in the system comes from the same
 model with the same settings.

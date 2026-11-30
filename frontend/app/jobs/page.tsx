@@ -1,14 +1,14 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import { getScanJobs, getScanStatus, retryScanErrors, deleteScanJob, getRagJobs, triggerRagIndex, getRetranscribeJobs } from '@/lib/api';
-import type { ScanJob, ScanSummary, RagJobStatus, RetranscribeJobStatus } from '@/lib/types';
+import { getScanJobs, getScanStatus, retryScanErrors, deleteScanJob, getEmbeddingJobs, triggerEmbeddingIndex, getRetranscribeJobs } from '@/lib/api';
+import type { ScanJob, ScanSummary, EmbeddingJobStatus, RetranscribeJobStatus } from '@/lib/types';
 import { Loader2Icon, RefreshCwIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SimpleTooltip } from '@/components/simple-tooltip';
 
 type Filter = 'all' | 'active' | 'error';
-type JobType = 'scan' | 'rag' | 'transcribe';
+type JobType = 'scan' | 'embedding' | 'transcribe';
 
 function statusBadge(status: string) {
     const base = 'inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium';
@@ -138,7 +138,7 @@ function basename(path: string): string {
 
 const SCAN_ACTIVE_STATUSES = 'pending,ingesting,queued,transcribing';
 const SCAN_RUNNING_STATUSES = new Set(['ingesting', 'transcribing']);
-const RAG_ACTIVE_STATUSES = new Set(['pending', 'chunking', 'embedding']);
+const EMBEDDING_ACTIVE_STATUSES = new Set(['pending', 'chunking', 'embedding']);
 const TRANSCRIBE_ACTIVE_STATUSES = new Set(['pending', 'processing']);
 
 // Background refresh intervals: fast while something is in flight, slow otherwise.
@@ -160,11 +160,11 @@ export default function JobsPage() {
     const [deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
     const [loadedAt, setLoadedAt] = useState(0);
 
-    // RAG state
-    const [ragJobs, setRagJobs] = useState<RagJobStatus[]>([]);
-    const [ragFilter, setRagFilter] = useState<Filter>('active');
-    const [ragLoading, setRagLoading] = useState(true);
-    const [ragRetryState, setRagRetryState] = useState<'idle' | 'loading' | 'done'>('idle');
+    // Embedding state
+    const [embeddingJobs, setEmbeddingJobs] = useState<EmbeddingJobStatus[]>([]);
+    const [embeddingFilter, setEmbeddingFilter] = useState<Filter>('active');
+    const [embeddingLoading, setEmbeddingLoading] = useState(true);
+    const [embeddingRetryState, setEmbeddingRetryState] = useState<'idle' | 'loading' | 'done'>('idle');
 
     // Re-transcribe state
     const [transcribeJobs, setTranscribeJobs] = useState<RetranscribeJobStatus[]>([]);
@@ -174,7 +174,7 @@ export default function JobsPage() {
     // Each load bumps its counter; a response that is no longer the latest
     // (e.g. a poll that started before the filter changed) is discarded.
     const scanSeq = useRef(0);
-    const ragSeq = useRef(0);
+    const embeddingSeq = useRef(0);
     const transcribeSeq = useRef(0);
 
     const loadScan = useCallback(async ({ silent = false }: LoadOptions = {}) => {
@@ -195,18 +195,18 @@ export default function JobsPage() {
         }
     }, [filter]);
 
-    const loadRag = useCallback(async ({ silent = false }: LoadOptions = {}) => {
-        const seq = ++ragSeq.current;
-        if (!silent) setRagLoading(true);
+    const loadEmbedding = useCallback(async ({ silent = false }: LoadOptions = {}) => {
+        const seq = ++embeddingSeq.current;
+        if (!silent) setEmbeddingLoading(true);
         try {
-            const statusParam = ragFilter === 'error' ? 'error' : undefined;
-            const data = await getRagJobs({ status: statusParam });
-            if (seq !== ragSeq.current) return;
-            setRagJobs(data);
+            const statusParam = embeddingFilter === 'error' ? 'error' : undefined;
+            const data = await getEmbeddingJobs({ status: statusParam });
+            if (seq !== embeddingSeq.current) return;
+            setEmbeddingJobs(data);
         } finally {
-            if (seq === ragSeq.current) setRagLoading(false);
+            if (seq === embeddingSeq.current) setEmbeddingLoading(false);
         }
-    }, [ragFilter]);
+    }, [embeddingFilter]);
 
     const loadTranscribe = useCallback(async ({ silent = false }: LoadOptions = {}) => {
         const seq = ++transcribeSeq.current;
@@ -222,16 +222,16 @@ export default function JobsPage() {
     }, [transcribeFilter]);
 
     useEffect(() => { if (jobType === 'scan') loadScan(); }, [loadScan, jobType]);
-    useEffect(() => { if (jobType === 'rag') loadRag(); }, [loadRag, jobType]);
+    useEffect(() => { if (jobType === 'embedding') loadEmbedding(); }, [loadEmbedding, jobType]);
     useEffect(() => { if (jobType === 'transcribe') loadTranscribe(); }, [loadTranscribe, jobType]);
 
-    const reloadCurrent = jobType === 'scan' ? loadScan : jobType === 'rag' ? loadRag : loadTranscribe;
-    const currentLoading = jobType === 'scan' ? loading : jobType === 'rag' ? ragLoading : transcribeLoading;
+    const reloadCurrent = jobType === 'scan' ? loadScan : jobType === 'embedding' ? loadEmbedding : loadTranscribe;
+    const currentLoading = jobType === 'scan' ? loading : jobType === 'embedding' ? embeddingLoading : transcribeLoading;
 
     const hasActiveJobs = jobType === 'scan'
         ? (summary?.active ?? 0) > 0
-        : jobType === 'rag'
-            ? ragJobs.some(j => RAG_ACTIVE_STATUSES.has(j.status))
+        : jobType === 'embedding'
+            ? embeddingJobs.some(j => EMBEDDING_ACTIVE_STATUSES.has(j.status))
             : transcribeJobs.some(j => TRANSCRIBE_ACTIVE_STATUSES.has(j.status));
 
     // Poll the visible tab in the background. Each tick schedules the next one
@@ -303,14 +303,14 @@ export default function JobsPage() {
         }
     };
 
-    const handleRagRetry = async () => {
-        setRagRetryState('loading');
+    const handleEmbeddingRetry = async () => {
+        setEmbeddingRetryState('loading');
         try {
-            await triggerRagIndex();
-            setRagRetryState('done');
-            await loadRag();
+            await triggerEmbeddingIndex();
+            setEmbeddingRetryState('done');
+            await loadEmbedding();
         } finally {
-            setTimeout(() => setRagRetryState('idle'), 2000);
+            setTimeout(() => setEmbeddingRetryState('idle'), 2000);
         }
     };
 
@@ -318,18 +318,18 @@ export default function JobsPage() {
         ? transcribeJobs.filter(j => TRANSCRIBE_ACTIVE_STATUSES.has(j.status))
         : transcribeJobs;
 
-    const visibleRagJobs = ragFilter === 'active'
-        ? ragJobs.filter(j => RAG_ACTIVE_STATUSES.has(j.status))
-        : ragJobs;
+    const visibleEmbeddingJobs = embeddingFilter === 'active'
+        ? embeddingJobs.filter(j => EMBEDDING_ACTIVE_STATUSES.has(j.status))
+        : embeddingJobs;
 
-    const ragSummary = {
-        pending: ragJobs.filter(j => j.status === 'pending').length,
-        inProgress: ragJobs.filter(j => j.status === 'chunking' || j.status === 'embedding').length,
-        done: ragJobs.filter(j => j.status === 'done').length,
-        error: ragJobs.filter(j => j.status === 'error').length,
+    const embeddingSummary = {
+        pending: embeddingJobs.filter(j => j.status === 'pending').length,
+        inProgress: embeddingJobs.filter(j => j.status === 'chunking' || j.status === 'embedding').length,
+        done: embeddingJobs.filter(j => j.status === 'done').length,
+        error: embeddingJobs.filter(j => j.status === 'error').length,
     };
 
-    const hasRagErrors = ragSummary.error > 0;
+    const hasEmbeddingErrors = embeddingSummary.error > 0;
     const hasScanErrors = summary && summary.error > 0;
 
     return (
@@ -353,19 +353,19 @@ export default function JobsPage() {
                             {retryState === 'done' ? 'Requeued' : 'Retry errors'}
                         </Button>
                     )}
-                    {jobType === 'rag' && hasRagErrors && (
+                    {jobType === 'embedding' && hasEmbeddingErrors && (
                         <Button
                             variant="destructive"
                             size="sm"
-                            onClick={handleRagRetry}
-                            disabled={ragRetryState === 'loading'}
+                            onClick={handleEmbeddingRetry}
+                            disabled={embeddingRetryState === 'loading'}
                         >
-                            {ragRetryState === 'loading' ? (
+                            {embeddingRetryState === 'loading' ? (
                                 <Loader2Icon className="animate-spin" />
                             ) : (
                                 <RefreshCwIcon />
                             )}
-                            {ragRetryState === 'done' ? 'Requeued' : 'Retry errors'}
+                            {embeddingRetryState === 'done' ? 'Requeued' : 'Retry errors'}
                         </Button>
                     )}
                     <Button
@@ -384,7 +384,7 @@ export default function JobsPage() {
             <div className="flex flex-col gap-4 p-6">
                 {/* Job type selector */}
                 <div className="flex gap-1 border-b border-zinc-200 dark:border-zinc-800 pb-3">
-                    {(['scan', 'rag', 'transcribe'] as JobType[]).map((t) => (
+                    {(['scan', 'embedding', 'transcribe'] as JobType[]).map((t) => (
                         <Button
                             key={t}
                             variant={jobType === t ? 'default' : 'ghost'}
@@ -393,7 +393,7 @@ export default function JobsPage() {
                             aria-pressed={jobType === t}
                             className={`text-xs uppercase tracking-wide ${jobType === t ? '' : 'text-muted-foreground'}`}
                         >
-                            {t === 'scan' ? 'Scan' : t === 'rag' ? 'RAG Index' : 'Re-transcribe'}
+                            {t === 'scan' ? 'Scan' : t === 'embedding' ? 'Embed' : 'Re-transcribe'}
                         </Button>
                     ))}
                 </div>
@@ -583,13 +583,13 @@ export default function JobsPage() {
                     </>
                 ) : (
                     <>
-                        {/* RAG summary cards */}
+                        {/* Embedding summary cards */}
                         <div className="grid grid-cols-4 gap-3">
                             {[
-                                { label: 'Pending', value: ragSummary.pending, color: 'text-zinc-600 dark:text-zinc-400' },
-                                { label: 'In Progress', value: ragSummary.inProgress, color: 'text-blue-600 dark:text-blue-400' },
-                                { label: 'Done', value: ragSummary.done, color: 'text-green-600 dark:text-green-400' },
-                                { label: 'Errors', value: ragSummary.error, color: 'text-red-600 dark:text-red-400' },
+                                { label: 'Pending', value: embeddingSummary.pending, color: 'text-zinc-600 dark:text-zinc-400' },
+                                { label: 'In Progress', value: embeddingSummary.inProgress, color: 'text-blue-600 dark:text-blue-400' },
+                                { label: 'Done', value: embeddingSummary.done, color: 'text-green-600 dark:text-green-400' },
+                                { label: 'Errors', value: embeddingSummary.error, color: 'text-red-600 dark:text-red-400' },
                             ].map(({ label, value, color }) => (
                                 <div key={label} className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
                                     <p className="text-xs text-zinc-500 dark:text-zinc-400">{label}</p>
@@ -598,33 +598,33 @@ export default function JobsPage() {
                             ))}
                         </div>
 
-                        {/* RAG filter strip */}
+                        {/* Embedding filter strip */}
                         <div className="flex gap-1">
                             {(['active', 'all', 'error'] as Filter[]).map((f) => (
                                 <Button
                                     key={f}
-                                    variant={ragFilter === f ? 'secondary' : 'ghost'}
+                                    variant={embeddingFilter === f ? 'secondary' : 'ghost'}
                                     size="sm"
-                                    onClick={() => setRagFilter(f)}
-                                    aria-pressed={ragFilter === f}
-                                    className={`text-xs capitalize ${ragFilter === f ? '' : 'text-muted-foreground'}`}
+                                    onClick={() => setEmbeddingFilter(f)}
+                                    aria-pressed={embeddingFilter === f}
+                                    className={`text-xs capitalize ${embeddingFilter === f ? '' : 'text-muted-foreground'}`}
                                 >
                                     {f}
                                 </Button>
                             ))}
                         </div>
 
-                        {/* RAG job table */}
-                        {ragLoading ? (
+                        {/* Embedding job table */}
+                        {embeddingLoading ? (
                             <div className="flex flex-1 items-center justify-center">
                                 <Loader2Icon className="h-5 w-5 animate-spin text-zinc-400" />
                             </div>
-                        ) : visibleRagJobs.length === 0 ? (
+                        ) : visibleEmbeddingJobs.length === 0 ? (
                             <div className="flex flex-1 items-center justify-center">
                                 <p className="text-sm text-zinc-400 dark:text-zinc-500">
-                                    {ragFilter === 'all'
-                                        ? 'No RAG index jobs yet — trigger indexing from Settings.'
-                                        : `No ${ragFilter} RAG jobs.`}
+                                    {embeddingFilter === 'all'
+                                        ? 'No embedding jobs yet — re-embed memories from Settings.'
+                                        : `No ${embeddingFilter} embedding jobs.`}
                                 </p>
                             </div>
                         ) : (
@@ -639,7 +639,7 @@ export default function JobsPage() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                                        {visibleRagJobs.map((job) => (
+                                        {visibleEmbeddingJobs.map((job) => (
                                             <Fragment key={job.id}>
                                                 <tr className="bg-white dark:bg-zinc-950">
                                                     <td className="max-w-xs px-4 py-3">

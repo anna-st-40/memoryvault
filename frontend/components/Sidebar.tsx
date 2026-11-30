@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { ChevronRightIcon, ClipboardCheckIcon, LayoutGridIcon, Loader2Icon, MapIcon, RefreshCwIcon, ReplaceIcon, SettingsIcon, SparkleIcon, TableIcon } from 'lucide-react';
-import { triggerScan, triggerReindex, triggerRagIndex } from '@/lib/api';
+import { triggerScan, triggerReindex, triggerEmbeddingIndex } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SimpleTooltip } from '@/components/simple-tooltip';
@@ -52,8 +52,8 @@ export default function Sidebar() {
     const [scanMessage, setScanMessage] = useState('');
     const [reindexState, setReindexState] = useState<ScanState>('idle');
     const [reindexMessage, setReindexMessage] = useState('');
-    const [ragIndexState, setRagIndexState] = useState<ScanState>('idle');
-    const [ragIndexMessage, setRagIndexMessage] = useState('');
+    const [embeddingIndexState, setEmbeddingIndexState] = useState<ScanState>('idle');
+    const [embeddingIndexMessage, setEmbeddingIndexMessage] = useState('');
     const pathname = usePathname();
     const handleReindex = async () => {
         setReindexState('loading');
@@ -74,24 +74,24 @@ export default function Sidebar() {
         }
     };
 
-    const handleRagIndex = async () => {
-        setRagIndexState('loading');
-        setRagIndexMessage('');
+    const handleEmbeddingIndex = async () => {
+        setEmbeddingIndexState('loading');
+        setEmbeddingIndexMessage('');
         try {
-            const result = await triggerRagIndex();
-            setRagIndexState('success');
-            setRagIndexMessage(
+            const result = await triggerEmbeddingIndex();
+            setEmbeddingIndexState('success');
+            setEmbeddingIndexMessage(
                 result.enqueued === 0
                     ? 'All memories already re-embedded.'
                     : `Re-embedding ${result.enqueued} video${result.enqueued === 1 ? '' : 's'}…`
             );
         } catch {
-            setRagIndexState('error');
-            setRagIndexMessage('Re-embedding failed. Check the backend logs.');
+            setEmbeddingIndexState('error');
+            setEmbeddingIndexMessage('Re-embedding failed. Check the backend logs.');
         } finally {
             setTimeout(() => {
-                setRagIndexState('idle');
-                setRagIndexMessage('');
+                setEmbeddingIndexState('idle');
+                setEmbeddingIndexMessage('');
                 setSettingsOpen(false);
             }, 3000);
         }
@@ -206,16 +206,16 @@ export default function Sidebar() {
                             )}
                             <Button
                                 variant="ghost"
-                                onClick={handleRagIndex}
-                                disabled={ragIndexState === 'loading'}
+                                onClick={handleEmbeddingIndex}
+                                disabled={embeddingIndexState === 'loading'}
                                 className="h-9 w-full justify-start px-3 font-normal"
                             >
-                                {ragIndexState === 'loading' ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
-                                {ragIndexState === 'loading' ? 'Re-embedding memories…' : 'Re-embed memories'}
+                                {embeddingIndexState === 'loading' ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}
+                                {embeddingIndexState === 'loading' ? 'Re-embedding memories…' : 'Re-embed memories'}
                             </Button>
-                            {ragIndexMessage && (
-                                <p className={`px-3 pb-2 text-xs ${ragIndexState === 'error' ? 'text-red-500' : 'text-muted-foreground'}`}>
-                                    {ragIndexMessage}
+                            {embeddingIndexMessage && (
+                                <p className={`px-3 pb-2 text-xs ${embeddingIndexState === 'error' ? 'text-red-500' : 'text-muted-foreground'}`}>
+                                    {embeddingIndexMessage}
                                 </p>
                             )}
                             <Button

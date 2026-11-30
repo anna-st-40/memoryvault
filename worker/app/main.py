@@ -6,7 +6,7 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 
-from memoryvault_shared.database import Base, engine, SessionLocal
+from memoryvault_shared.database import engine, SessionLocal
 from memoryvault_shared import models
 from memoryvault_shared.migrations import upgrade_schema
 
@@ -70,16 +70,16 @@ def _startup_recovery() -> None:
         if retranscribe_jobs:
             logger.info("Startup: reset %d incomplete re-transcribe job(s) to pending", len(retranscribe_jobs))
 
-        rag_jobs = db.query(models.RagJob).filter(
-            models.RagJob.status.in_(["chunking", "embedding"])
+        embedding_jobs = db.query(models.EmbeddingJob).filter(
+            models.EmbeddingJob.status.in_(["chunking", "embedding"])
         ).all()
-        for job in rag_jobs:
+        for job in embedding_jobs:
             job.status = "pending"
             job.chunked_at = None
             job.embedded_at = None
         db.commit()
-        if rag_jobs:
-            logger.info("Startup: reset %d incomplete RAG job(s) to pending", len(rag_jobs))
+        if embedding_jobs:
+            logger.info("Startup: reset %d incomplete embedding job(s) to pending", len(embedding_jobs))
     finally:
         db.close()
 
@@ -247,16 +247,16 @@ def _process_pending_reindex_jobs() -> int:
     return len(job_ids)
 
 
-def _process_pending_rag_jobs() -> int:
+def _process_pending_embedding_jobs() -> int:
     from app.services.chunker import chunk_video
-    from app.services.rag_embedder import embed_chunks_for_video
+    from app.services.chunk_embedder import embed_chunks_for_video
 
     db = SessionLocal()
     try:
         job_ids = [
-            r[0] for r in db.query(models.RagJob.id)
-            .filter(models.RagJob.status == "pending")
-            .order_by(models.RagJob.id.asc())
+            r[0] for r in db.query(models.EmbeddingJob.id)
+            .filter(models.EmbeddingJob.status == "pending")
+            .order_by(models.EmbeddingJob.id.asc())
             .all()
         ]
     finally:
@@ -265,7 +265,7 @@ def _process_pending_rag_jobs() -> int:
     for job_id in job_ids:
         db = SessionLocal()
         try:
-            job = db.query(models.RagJob).filter(models.RagJob.id == job_id).first()
+            job = db.query(models.EmbeddingJob).filter(models.EmbeddingJob.id == job_id).first()
             if job is None:
                 continue
 
@@ -283,12 +283,12 @@ def _process_pending_rag_jobs() -> int:
             job.status = "done"
             job.error_message = None
             db.commit()
-            logger.info("RAG job %d done (video %d)", job_id, video_id)
+            logger.info("Embedding job %d done (video %d)", job_id, video_id)
         except Exception as exc:
-            logger.exception("RAG job %d failed: %s", job_id, exc)
+            logger.exception("Embedding job %d failed: %s", job_id, exc)
             db.rollback()
             try:
-                job = db.query(models.RagJob).filter(models.RagJob.id == job_id).first()
+                job = db.query(models.EmbeddingJob).filter(models.EmbeddingJob.id == job_id).first()
                 if job:
                     job.status = "error"
                     job.error_message = str(exc)
@@ -302,7 +302,7 @@ def _process_pending_rag_jobs() -> int:
 
 
 # ---------------------------------------------------------------------------
-# Indexing: semantic map reindex and RAG jobs
+# Indexing: semantic map reindex and embedding jobs
 # ---------------------------------------------------------------------------
 
 def _indexing_loop() -> None:
@@ -315,17 +315,16 @@ def _indexing_loop() -> None:
             logger.exception("Unexpected error in reindex job loop")
 
         try:
-            rag_count = _process_pending_rag_jobs()
-            if rag_count:
-                logger.info("Processed %d RAG job(s)", rag_count)
+            embedding_count = _process_pending_embedding_jobs()
+            if embedding_count:
+                logger.info("Processed %d embedding job(s)", embedding_count)
         except Exception:
-            logger.exception("Unexpected error in RAG job loop")
+            logger.exception("Unexpected error in embedding job loop")
 
         time.sleep(POLL_INTERVAL)
 
 
 if __name__ == "__main__":
-    Base.metadata.create_all(bind=engine)
     upgrade_schema(engine)
 
     logger.info(
