@@ -1,8 +1,7 @@
 import type { Metadata } from 'next';
 import SemanticMemoryMapClient from '@/components/map/SemanticMemoryMapClient';
-import ReindexPrompt from '@/components/map/ReindexPrompt';
-import { getSemanticMapPoints } from '@/lib/semantic-map';
-import type { SemanticMapPoint } from '@/lib/types';
+import MapLayoutBanner from '@/components/map/MapLayoutBanner';
+import { getSemanticMapPoints, getSemanticMapStatusServer } from '@/lib/semantic-map';
 
 export const metadata: Metadata = {
     title: 'Semantic Memory Map | MemoryVault',
@@ -12,19 +11,11 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function SemanticMemoryMapPage() {
-    let points: SemanticMapPoint[] = [];
-    let needsReindex = false;
-
-    try {
-        points = await getSemanticMapPoints();
-    } catch (err) {
-        const message = err instanceof Error ? err.message : '';
-        if (message.includes('409') && message.toLowerCase().includes('incomplete')) {
-            needsReindex = true;
-        } else {
-            throw err;
-        }
-    }
+    // The banner is optional: if the status call fails, still show the map.
+    const [points, status] = await Promise.all([
+        getSemanticMapPoints(),
+        getSemanticMapStatusServer().catch(() => null),
+    ]);
 
     return (
         <main className="flex flex-1 flex-col px-4 py-8 sm:px-6 lg:px-8">
@@ -37,7 +28,14 @@ export default async function SemanticMemoryMapPage() {
                 </p>
             </header>
 
-            {needsReindex ? <ReindexPrompt /> : <SemanticMemoryMapClient points={points} />}
+            {status && status.pending_videos > 0 && (
+                // Remount on new server data so the banner starts from fresh counts.
+                <MapLayoutBanner
+                    key={`${status.mapped_videos}:${status.pending_videos}`}
+                    initialStatus={status}
+                />
+            )}
+            <SemanticMemoryMapClient points={points} />
         </main>
     );
 }

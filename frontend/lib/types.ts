@@ -99,6 +99,17 @@ export interface TranscriptSegmentPatch {
     end_ms?: number | null;
 }
 
+export interface SemanticMapStatus {
+    total_videos: number;
+    mapped_videos: number;
+    /** Embedded but not placed on the map yet. */
+    pending_videos: number;
+    /** A map layout job is pending or running. */
+    layout_in_progress: boolean;
+    /** Set when the most recent finished layout job failed. */
+    last_layout_error: string | null;
+}
+
 export interface SemanticMapPoint {
     id: string;
     x: number;

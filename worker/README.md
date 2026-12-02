@@ -6,7 +6,7 @@ Background processing service. Runs three independent loops, each polling the da
 |---|---|---|
 | Ingest | main thread + pool of `SCAN_INGEST_CONCURRENCY` (default 4) | ScanJob ingest stage, in parallel |
 | Transcription | `transcribe` | RetranscribeJob first, then ScanJob transcription, one at a time |
-| Indexing | `indexing` | ReindexJob, EmbeddingJob |
+| Indexing | `indexing` | MapLayoutJob, EmbeddingJob |
 
 ### 1. ScanJob — Video Ingestion & Transcription
 
@@ -28,14 +28,14 @@ Each stage's timing is recorded on the job: ingest is `started_at → ingested_a
 **Transcription** (serial; shares one WhisperX large-v3 model, CPU by default):
 5. **Transcribe** — fill in `transcript_text` and `TranscriptSegment` records, then queue an EmbeddingJob
 
-### 2. ReindexJob — Semantic Map Reindexing
+### 2. MapLayoutJob — Semantic Map Layout
 
-For each pending `ReindexJob`:
+Queued automatically (as `incremental`) whenever a batch of embedding jobs finishes, at most one pending at a time; the sidebar's "Rebuild semantic map" queues a `full` one. For each pending `MapLayoutJob`:
 - Build one vector per video by averaging its transcript chunk embeddings (from the EmbeddingJob; no model runs here). Videos without embedded chunks are left off the map
 - Project the vectors to 3D with PCA and cluster them with KMeans
 - Populate `VideoSemanticIndex` for the semantic map visualization
 
-`incremental` recomputes only videos whose chunk embeddings changed; `full` recomputes all of them.
+Every run lays out every video, since PCA and KMeans are fit on the whole set. `incremental` only skips recomputing vectors for videos whose chunk embeddings are unchanged; `full` recomputes all of them.
 
 ### 3. EmbeddingJob — Transcript Embedding
 
@@ -53,7 +53,7 @@ app/
   main.py                 — ingest dispatcher, transcription and indexing loops
   services/
     scanner.py            — ScanJob ingest/transcribe stages, re-transcription
-    semantic_indexing.py  — ReindexJob semantic map generation
+    map_layout.py         — MapLayoutJob semantic map layout
     chunker.py            — transcript chunking
     chunk_embedder.py     — embedding generation for transcript chunks
 ```

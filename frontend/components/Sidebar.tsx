@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { ChevronRightIcon, ClipboardCheckIcon, LayoutGridIcon, Loader2Icon, MapIcon, RefreshCwIcon, ReplaceIcon, SettingsIcon, SparkleIcon, TableIcon } from 'lucide-react';
-import { triggerScan, triggerReindex, triggerEmbeddingIndex } from '@/lib/api';
+import { triggerScan, triggerMapLayout, triggerEmbeddingIndex } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SimpleTooltip } from '@/components/simple-tooltip';
@@ -50,25 +50,25 @@ export default function Sidebar() {
     const [findReplaceOpen, setFindReplaceOpen] = useState(false);
     const [scanState, setScanState] = useState<ScanState>('idle');
     const [scanMessage, setScanMessage] = useState('');
-    const [reindexState, setReindexState] = useState<ScanState>('idle');
-    const [reindexMessage, setReindexMessage] = useState('');
+    const [layoutState, setLayoutState] = useState<ScanState>('idle');
+    const [layoutMessage, setLayoutMessage] = useState('');
     const [embeddingIndexState, setEmbeddingIndexState] = useState<ScanState>('idle');
     const [embeddingIndexMessage, setEmbeddingIndexMessage] = useState('');
     const pathname = usePathname();
-    const handleReindex = async () => {
-        setReindexState('loading');
-        setReindexMessage('');
+    const handleMapLayout = async () => {
+        setLayoutState('loading');
+        setLayoutMessage('');
         try {
-            await triggerReindex('full');
-            setReindexState('success');
-            setReindexMessage('Reindex started in the background.');
+            await triggerMapLayout('full');
+            setLayoutState('success');
+            setLayoutMessage('Map rebuild started in the background.');
         } catch {
-            setReindexState('error');
-            setReindexMessage('Reindex failed. Check the backend logs.');
+            setLayoutState('error');
+            setLayoutMessage('Map rebuild failed. Check the backend logs.');
         } finally {
             setTimeout(() => {
-                setReindexState('idle');
-                setReindexMessage('');
+                setLayoutState('idle');
+                setLayoutMessage('');
                 setSettingsOpen(false);
             }, 3000);
         }
@@ -192,16 +192,16 @@ export default function Sidebar() {
                             )}
                             <Button
                                 variant="ghost"
-                                onClick={handleReindex}
-                                disabled={reindexState === 'loading'}
+                                onClick={handleMapLayout}
+                                disabled={layoutState === 'loading'}
                                 className="h-9 w-full justify-start px-3 font-normal"
                             >
-                                {reindexState === 'loading' ? <Loader2Icon className="animate-spin" /> : <TableIcon />}
-                                {reindexState === 'loading' ? 'Indexing...' : 'Re-index semantic map'}
+                                {layoutState === 'loading' ? <Loader2Icon className="animate-spin" /> : <TableIcon />}
+                                {layoutState === 'loading' ? 'Rebuilding...' : 'Rebuild semantic map'}
                             </Button>
-                            {reindexMessage && (
-                                <p className={`px-3 pb-2 text-xs ${reindexState === 'error' ? 'text-red-500' : 'text-muted-foreground'}`}>
-                                    {reindexMessage}
+                            {layoutMessage && (
+                                <p className={`px-3 pb-2 text-xs ${layoutState === 'error' ? 'text-red-500' : 'text-muted-foreground'}`}>
+                                    {layoutMessage}
                                 </p>
                             )}
                             <Button

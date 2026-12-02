@@ -13,6 +13,7 @@ import type {
     ScanJob,
     ScanSummary,
     SemanticSearchResult,
+    SemanticMapStatus,
     RagAnswer,
     EmbeddingStatus,
     EmbeddingJobStatus,
@@ -221,7 +222,7 @@ export async function retryScanErrors(): Promise<{ message: string }> {
 
 // --- Semantic Map Endpoints ---
 
-export interface ReindexJobStatus {
+export interface MapLayoutJobStatus {
     id: number;
     mode: string;
     limit: number | null;
@@ -233,15 +234,19 @@ export interface ReindexJobStatus {
     finished_at: string | null;
 }
 
-export async function triggerReindex(mode: 'full' | 'incremental' = 'full'): Promise<ReindexJobStatus> {
-    return apiFetch<ReindexJobStatus>('/semantic-map/reindex', {
+export async function triggerMapLayout(mode: 'full' | 'incremental' = 'full'): Promise<MapLayoutJobStatus> {
+    return apiFetch<MapLayoutJobStatus>('/semantic-map/layout', {
         method: 'POST',
         body: JSON.stringify({ mode }),
     });
 }
 
-export async function getReindexJobs(): Promise<ReindexJobStatus[]> {
-    return apiFetch<ReindexJobStatus[]>('/semantic-map/reindex/jobs');
+export async function getSemanticMapStatus(): Promise<SemanticMapStatus> {
+    return apiFetch<SemanticMapStatus>('/semantic-map/status');
+}
+
+export async function getMapLayoutJobs(): Promise<MapLayoutJobStatus[]> {
+    return apiFetch<MapLayoutJobStatus[]>('/semantic-map/layout/jobs');
 }
 
 export async function semanticSearch(query: string, limit = 10): Promise<SemanticSearchResult[]> {

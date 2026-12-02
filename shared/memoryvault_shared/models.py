@@ -101,8 +101,8 @@ class KnownFileHash(Base):
     recorded_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
-class ReindexJob(Base):
-    __tablename__ = "reindex_jobs"
+class MapLayoutJob(Base):
+    __tablename__ = "map_layout_jobs"
 
     id = Column(Integer, primary_key=True, index=True)
     mode = Column(String, nullable=False, default="incremental")
@@ -171,7 +171,7 @@ class VideoSemanticIndex(Base):
     embedding_dim = Column(Integer, nullable=True)
     map_x = Column(Float, nullable=False, default=0.0)
     map_y = Column(Float, nullable=False, default=0.0)
-    # Null until the row is re-projected by a 3D-aware indexing run.
+    # Null until the row is re-projected by a 3D-aware map layout run.
     map_z = Column(Float, nullable=True)
     cluster_id = Column(Integer, nullable=True)
     cluster_label = Column(String, nullable=True)

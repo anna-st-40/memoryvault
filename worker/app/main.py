@@ -48,16 +48,16 @@ def _startup_recovery() -> None:
         if transcribing:
             logger.info("Startup: requeued %d interrupted transcription(s)", len(transcribing))
 
-        reindex_jobs = db.query(models.ReindexJob).filter(
-            models.ReindexJob.status.in_(["pending", "processing"])
+        layout_jobs = db.query(models.MapLayoutJob).filter(
+            models.MapLayoutJob.status.in_(["pending", "processing"])
         ).all()
-        for job in reindex_jobs:
+        for job in layout_jobs:
             job.status = "pending"
             job.started_at = None
             job.finished_at = None
         db.commit()
-        if reindex_jobs:
-            logger.info("Startup: reset %d incomplete reindex job(s) to pending", len(reindex_jobs))
+        if layout_jobs:
+            logger.info("Startup: reset %d incomplete map layout job(s) to pending", len(layout_jobs))
 
         retranscribe_jobs = db.query(models.RetranscribeJob).filter(
             models.RetranscribeJob.status == "processing"
@@ -198,15 +198,30 @@ def _transcription_loop(wakeup: threading.Event) -> None:
             wakeup.wait(POLL_INTERVAL)
 
 
-def _process_pending_reindex_jobs() -> int:
-    from app.services.semantic_indexing import reindex_semantic_map
+def _enqueue_map_layout() -> None:
+    """Queue an incremental map layout run unless one is already waiting."""
+    db = SessionLocal()
+    try:
+        already_pending = db.query(models.MapLayoutJob.id).filter(
+            models.MapLayoutJob.status == "pending"
+        ).first()
+        if already_pending is None:
+            db.add(models.MapLayoutJob(mode="incremental"))
+            db.commit()
+            logger.info("Queued map layout job after new embeddings")
+    finally:
+        db.close()
+
+
+def _process_pending_map_layout_jobs() -> int:
+    from app.services.map_layout import compute_map_layout
 
     db = SessionLocal()
     try:
         job_ids = [
-            r[0] for r in db.query(models.ReindexJob.id)
-            .filter(models.ReindexJob.status == "pending")
-            .order_by(models.ReindexJob.id.asc())
+            r[0] for r in db.query(models.MapLayoutJob.id)
+            .filter(models.MapLayoutJob.status == "pending")
+            .order_by(models.MapLayoutJob.id.asc())
             .all()
         ]
     finally:
@@ -215,7 +230,7 @@ def _process_pending_reindex_jobs() -> int:
     for job_id in job_ids:
         db = SessionLocal()
         try:
-            job = db.query(models.ReindexJob).filter(models.ReindexJob.id == job_id).first()
+            job = db.query(models.MapLayoutJob).filter(models.MapLayoutJob.id == job_id).first()
             if job is None:
                 continue
 
@@ -224,22 +239,23 @@ def _process_pending_reindex_jobs() -> int:
             db.commit()
 
             try:
-                result = reindex_semantic_map(db, mode=str(job.mode))
+                result = compute_map_layout(db, mode=str(job.mode))
                 job.status = "done"
                 job.result_json = json.dumps(result)
                 logger.info(
-                    "Reindex job %d done: %d/%d videos indexed",
-                    job_id, result["candidates_indexed"], result["total_videos_considered"],
+                    "Map layout job %d done: %d points, %d vectors recomputed",
+                    job_id, result["points_written"], result["videos_recomputed"],
                 )
             except Exception as exc:
+                db.rollback()
                 job.status = "error"
                 job.error_message = str(exc)
-                logger.error("Reindex job %d failed: %s", job_id, exc)
+                logger.error("Map layout job %d failed: %s", job_id, exc)
 
             job.finished_at = datetime.now(timezone.utc)
             db.commit()
         except Exception:
-            logger.exception("Unexpected error processing reindex job %d", job_id)
+            logger.exception("Unexpected error processing map layout job %d", job_id)
             db.rollback()
         finally:
             db.close()
@@ -248,6 +264,7 @@ def _process_pending_reindex_jobs() -> int:
 
 
 def _process_pending_embedding_jobs() -> int:
+    """Run pending embedding jobs; returns how many succeeded."""
     from app.services.chunker import chunk_video
     from app.services.chunk_embedder import embed_chunks_for_video
 
@@ -262,6 +279,7 @@ def _process_pending_embedding_jobs() -> int:
     finally:
         db.close()
 
+    succeeded = 0
     for job_id in job_ids:
         db = SessionLocal()
         try:
@@ -283,6 +301,7 @@ def _process_pending_embedding_jobs() -> int:
             job.status = "done"
             job.error_message = None
             db.commit()
+            succeeded += 1
             logger.info("Embedding job %d done (video %d)", job_id, video_id)
         except Exception as exc:
             logger.exception("Embedding job %d failed: %s", job_id, exc)
@@ -298,26 +317,28 @@ def _process_pending_embedding_jobs() -> int:
         finally:
             db.close()
 
-    return len(job_ids)
+    return succeeded
 
 
 # ---------------------------------------------------------------------------
-# Indexing: semantic map reindex and embedding jobs
+# Indexing: map layout and embedding jobs
 # ---------------------------------------------------------------------------
 
 def _indexing_loop() -> None:
     while True:
         try:
-            reindex_count = _process_pending_reindex_jobs()
-            if reindex_count:
-                logger.info("Processed %d reindex job(s)", reindex_count)
+            layout_count = _process_pending_map_layout_jobs()
+            if layout_count:
+                logger.info("Processed %d map layout job(s)", layout_count)
         except Exception:
-            logger.exception("Unexpected error in reindex job loop")
+            logger.exception("Unexpected error in map layout job loop")
 
         try:
             embedding_count = _process_pending_embedding_jobs()
             if embedding_count:
-                logger.info("Processed %d embedding job(s)", embedding_count)
+                logger.info("Finished %d embedding job(s)", embedding_count)
+                # One layout run per batch; it runs at the top of the next iteration.
+                _enqueue_map_layout()
         except Exception:
             logger.exception("Unexpected error in embedding job loop")
 

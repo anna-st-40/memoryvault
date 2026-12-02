@@ -149,26 +149,16 @@ class SemanticMapPoint(BaseModel):
     cluster_label: str | None = None
 
 
-class SemanticMapReindexRequest(BaseModel):
+class MapLayoutRequest(BaseModel):
     mode: Literal["full", "incremental"] = "incremental"
-
-
-class SemanticMapReindexResponse(BaseModel):
-    mode: Literal["full", "incremental"]
-    total_videos_considered: int
-    candidates_indexed: int
-    points_written: int
-    model_name: str
-    index_version: str
-    fallback_used: bool
-    fallback_reason: str | None = None
-    indexed_at: datetime
 
 
 class SemanticMapStatus(BaseModel):
     total_videos: int
-    indexed_videos: int
-    missing_videos: int
+    mapped_videos: int  # placed on the map
+    pending_videos: int  # embedded but not placed yet; videos without transcripts never count
+    layout_in_progress: bool  # a map layout job is pending or running
+    last_layout_error: str | None = None  # set when the most recent finished layout job failed
     latest_indexed_at: datetime | None = None
     model_name: str | None = None
     index_version: str | None = None
@@ -210,7 +200,7 @@ class ConcatenateRequest(BaseModel):
     title: str | None = None
 
 
-class ReindexJobStatus(BaseModel):
+class MapLayoutJobStatus(BaseModel):
     id: int
     mode: str
     limit: int | None = None

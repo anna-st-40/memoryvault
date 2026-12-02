@@ -1,9 +1,13 @@
-"""Semantic map indexing.
+"""Semantic map layout.
 
 The map runs no model of its own. Each video's vector is the normalised mean of
 its transcript chunk embeddings (written by the embedding job, see
 memoryvault_shared.embeddings), and those vectors are projected to 3D with PCA
 and clustered with KMeans. Videos without embedded chunks are left off the map.
+
+PCA and KMeans are fit on the whole set, so every run lays out every video;
+`incremental` only skips recomputing vectors whose chunk embeddings are unchanged.
+The worker queues an incremental run whenever embedding jobs finish.
 """
 
 import hashlib
@@ -21,7 +25,7 @@ from memoryvault_shared.embeddings import (
     encode_vector,
 )
 
-# Note: Increment the version when making changes that affect the geometry or embedding semantics, to trigger reindexing.
+# Note: Increment the version when making changes that affect the geometry or embedding semantics, so every video's layout is recomputed.
 PIPELINE_VERSION = "v2"
 
 
@@ -90,7 +94,7 @@ def _project(vectors: np.ndarray) -> tuple[np.ndarray, list[int]]:
     return coords, labels
 
 
-def reindex_semantic_map(db: Session, mode: str = "incremental") -> dict:
+def compute_map_layout(db: Session, mode: str = "incremental") -> dict:
     full = mode == "full"
     fingerprints = _chunk_fingerprints(db)
     rows_by_video_id = {row.video_id: row for row in db.query(models.VideoSemanticIndex).all()}
@@ -119,13 +123,11 @@ def reindex_semantic_map(db: Session, mode: str = "incremental") -> dict:
     result = {
         "mode": "full" if full else "incremental",
         "total_videos_considered": len(fingerprints),
-        "candidates_indexed": 0,
+        "videos_recomputed": 0,
         "points_written": 0,
         "model_name": EMBEDDING_MODEL,
         "index_version": PIPELINE_VERSION,
-        "fallback_used": False,
-        "fallback_reason": None,
-        "indexed_at": now.isoformat(),
+        "computed_at": now.isoformat(),
     }
     if not stale_ids and not removed_ids:
         return result
@@ -156,6 +158,6 @@ def reindex_semantic_map(db: Session, mode: str = "incremental") -> dict:
 
     db.commit()
 
-    result["candidates_indexed"] = len(stale_ids)
+    result["videos_recomputed"] = len(stale_ids)
     result["points_written"] = len(video_ids)
     return result

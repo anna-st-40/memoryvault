@@ -1,7 +1,8 @@
-import type { SemanticMapPoint } from './types';
+import type { SemanticMapPoint, SemanticMapStatus } from './types';
 
 const API_BASE_URL = process.env.API_URL || 'http://backend:8000';
 const DEFAULT_SEMANTIC_MAP_ENDPOINT = process.env.SEMANTIC_MAP_ENDPOINT || '/semantic-map';
+const SEMANTIC_MAP_STATUS_ENDPOINT = '/semantic-map/status';
 
 export type SemanticMapFetch = (
     input: string,
@@ -128,4 +129,22 @@ export async function getSemanticMapPoints(
     return payload
         .map((point) => adaptPoint(point as RawSemanticMapPoint))
         .filter((point): point is SemanticMapPoint => point !== null);
+}
+
+/** Server-side: how many videos are on the map and how many are still waiting for a layout run. */
+export async function getSemanticMapStatusServer(
+    fetcher: SemanticMapFetch = fetch
+): Promise<SemanticMapStatus> {
+    const response = await fetcher(`${API_BASE_URL}${SEMANTIC_MAP_STATUS_ENDPOINT}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+    });
+
+    if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Semantic map status request failed (${response.status}): ${errorText}`);
+    }
+
+    return (await response.json()) as SemanticMapStatus;
 }
