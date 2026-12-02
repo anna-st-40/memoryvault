@@ -2,7 +2,7 @@
 
 FastAPI service. Handles all HTTP endpoints for video management, transcription jobs, semantic search, and RAG (Retrieval-Augmented Generation).
 
-Does **not** run transcription or file processing. It writes `ScanJob`, `EmbeddingJob` and `ReindexJob` records to the database; the worker picks them up.
+Does **not** run transcription or file processing. It writes `ScanJob`, `EmbeddingJob` and `MapLayoutJob` records to the database; the worker picks them up.
 
 ## Key files
 

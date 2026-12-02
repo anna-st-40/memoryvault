@@ -754,35 +754,34 @@ def remove_video_tag(video_id: int, tag_id: int, db: Session = Depends(get_db)):
 
 # --- Semantic Map Endpoints ---
 
-@app.get("/semantic-map", response_model=list[schemas.SemanticMapPoint])
-def read_semantic_map_points(db: Session = Depends(get_db)):
-    videos = db.query(models.Video).order_by(models.Video.recorded_at.desc()).all()
-    indexed_rows = db.query(models.VideoSemanticIndex).all()
-    indexed_by_video_id = {row.video_id: row for row in indexed_rows}
+def _laid_out_rows(db: Session) -> dict[int, models.VideoSemanticIndex]:
+    """Map rows with a 3D position. Rows without map_z predate the 3D map and await a layout run."""
+    return {
+        row.video_id: row
+        for row in db.query(models.VideoSemanticIndex).filter(models.VideoSemanticIndex.map_z.isnot(None))
+    }
 
-    # Only videos with embedded transcript chunks belong on the map. Rows without
-    # map_z predate the 3D map and need to be re-projected.
+
+def _videos_pending_layout(db: Session, laid_out: dict[int, models.VideoSemanticIndex]) -> int:
+    """Videos with embedded transcript chunks that the map layout hasn't placed yet."""
     embedded_video_ids = {
         r[0] for r in current_chunk_embeddings(db, models.TranscriptChunk.video_id).distinct()
     }
-    missing = [
-        video_id for video_id in embedded_video_ids
-        if video_id not in indexed_by_video_id or indexed_by_video_id[video_id].map_z is None
-    ]
-    if missing:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Semantic index is incomplete for {len(missing)} video(s). Run POST /semantic-map/reindex.",
-        )
+    return len(embedded_video_ids - laid_out.keys())
 
-    points: list[schemas.SemanticMapPoint] = []
-    for video in videos:
-        index_row = indexed_by_video_id.get(video.id)
-        if index_row is None:
-            continue
-        points.append(_to_semantic_map_point_from_index(video, index_row))
 
-    return points
+@app.get("/semantic-map", response_model=list[schemas.SemanticMapPoint])
+def read_semantic_map_points(db: Session = Depends(get_db)):
+    """Every video the map layout has placed. Videos still awaiting layout are left
+    out; /semantic-map/status reports how many."""
+    laid_out = _laid_out_rows(db)
+    videos = (
+        db.query(models.Video)
+        .filter(models.Video.id.in_(laid_out.keys()))
+        .order_by(models.Video.recorded_at.desc())
+        .all()
+    )
+    return [_to_semantic_map_point_from_index(video, laid_out[video.id]) for video in videos]
 
 
 @app.get("/semantic-map/status", response_model=schemas.SemanticMapStatus)
@@ -790,7 +789,22 @@ def read_semantic_map_status(db: Session = Depends(get_db)):
     from datetime import datetime, timezone
     total_videos = db.query(models.Video).count()
     indexed_rows = db.query(models.VideoSemanticIndex).all()
-    indexed_videos = len(indexed_rows)
+    laid_out = {row.video_id: row for row in indexed_rows if row.map_z is not None}
+
+    layout_in_progress = db.query(models.MapLayoutJob.id).filter(
+        models.MapLayoutJob.status.in_(["pending", "processing"])
+    ).first() is not None
+    last_finished = (
+        db.query(models.MapLayoutJob)
+        .filter(models.MapLayoutJob.status.in_(["done", "error"]))
+        .order_by(models.MapLayoutJob.id.desc())
+        .first()
+    )
+    last_layout_error = (
+        last_finished.error_message
+        if last_finished is not None and last_finished.status == "error"
+        else None
+    )
 
     latest_indexed_at = None
     model_name = None
@@ -806,28 +820,30 @@ def read_semantic_map_status(db: Session = Depends(get_db)):
 
     return schemas.SemanticMapStatus(
         total_videos=total_videos,
-        indexed_videos=indexed_videos,
-        missing_videos=max(total_videos - indexed_videos, 0),
+        mapped_videos=len(laid_out),
+        pending_videos=_videos_pending_layout(db, laid_out),
+        layout_in_progress=layout_in_progress,
+        last_layout_error=last_layout_error,
         latest_indexed_at=latest_indexed_at,
         model_name=model_name,
         index_version=index_version,
     )
 
 
-@app.post("/semantic-map/reindex", response_model=schemas.ReindexJobStatus, status_code=202)
-def post_semantic_map_reindex(request: schemas.SemanticMapReindexRequest, db: Session = Depends(get_db)):
-    job = models.ReindexJob(mode=request.mode)
+@app.post("/semantic-map/layout", response_model=schemas.MapLayoutJobStatus, status_code=202)
+def post_map_layout(request: schemas.MapLayoutRequest, db: Session = Depends(get_db)):
+    job = models.MapLayoutJob(mode=request.mode)
     db.add(job)
     db.commit()
     db.refresh(job)
     return job
 
 
-@app.get("/semantic-map/reindex/jobs", response_model=list[schemas.ReindexJobStatus])
-def list_reindex_jobs(skip: int = 0, limit: int = 20, db: Session = Depends(get_db)):
+@app.get("/semantic-map/layout/jobs", response_model=list[schemas.MapLayoutJobStatus])
+def list_map_layout_jobs(skip: int = 0, limit: int = 20, db: Session = Depends(get_db)):
     return (
-        db.query(models.ReindexJob)
-        .order_by(models.ReindexJob.enqueued_at.desc())
+        db.query(models.MapLayoutJob)
+        .order_by(models.MapLayoutJob.enqueued_at.desc())
         .offset(skip)
         .limit(limit)
         .all()
@@ -838,7 +854,7 @@ def list_reindex_jobs(skip: int = 0, limit: int = 20, db: Session = Depends(get_
 def search_semantic_map(request: schemas.SemanticSearchRequest, db: Session = Depends(get_db)):
     index_rows = db.query(models.VideoSemanticIndex).all()
     if not index_rows:
-        raise HTTPException(status_code=503, detail="No videos have been indexed yet. Run POST /semantic-map/reindex first.")
+        raise HTTPException(status_code=503, detail="No videos are on the map yet. Run POST /semantic-map/layout first.")
 
     query_vec = embed_query(request.query)
 

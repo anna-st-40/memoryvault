@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 # (old table name, new table name)
 _RENAMED_TABLES: list[tuple[str, str]] = [
     ("rag_jobs", "embedding_jobs"),
+    ("reindex_jobs", "map_layout_jobs"),
 ]
 
 # (table, column, column definition used in ALTER TABLE ... ADD COLUMN)
