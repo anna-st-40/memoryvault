@@ -122,6 +122,7 @@ export interface SemanticMapPoint {
     thumbnailUrl?: string | null;
     videoUrl?: string | null;
     clusterLabel?: string | null;
+    tags: Tag[];
 }
 
 export interface ScanJob {

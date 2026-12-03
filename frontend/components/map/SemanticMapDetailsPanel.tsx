@@ -6,6 +6,7 @@ import type { SemanticMapPoint } from '@/lib/types';
 import { parseRecordedAt } from '@/lib/dates';
 import { formatSeconds } from '@/lib/time';
 import { SquareArrowOutUpRightIcon } from 'lucide-react';
+import TagChip from '@/components/TagChip';
 
 interface SemanticMapDetailsPanelProps {
     selectedPoint: SemanticMapPoint | null;
@@ -107,6 +108,19 @@ export default function SemanticMapDetailsPanel({
                             </dt>
                             <dd className="text-zinc-800 dark:text-zinc-200">
                                 {activePoint.clusterLabel || 'Unlabeled'}
+                            </dd>
+                        </div>
+
+                        <div>
+                            <dt className="text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                                Tags
+                            </dt>
+                            <dd className="mt-1 flex flex-wrap gap-1">
+                                {activePoint.tags.length > 0
+                                    ? activePoint.tags.map((tag) => (
+                                        <TagChip key={tag.id} name={tag.name} color={tag.color} size="sm" />
+                                    ))
+                                    : <span className="text-zinc-800 dark:text-zinc-200">None</span>}
                             </dd>
                         </div>
 

@@ -9,6 +9,8 @@ import type { ECharts, EChartsOption } from 'echarts';
 import type { SemanticMapPoint } from '@/lib/types';
 import SemanticMapDetailsPanel from './SemanticMapDetailsPanel';
 import { parseRecordedAt } from '@/lib/dates';
+import { computeMapColoring, type MapColorMode } from '@/lib/map-colors';
+import { cn } from '@/lib/utils';
 
 const ReactECharts = dynamic(async () => {
     // echarts-gl registers the 3D chart types (grid3D, scatter3D) on the shared echarts instance.
@@ -41,20 +43,6 @@ const DEFAULT_VIEW = {
     distance: 200,
     center: [0, 0, 0],
 };
-
-function colorFromCluster(clusterLabel?: string | null): string {
-    if (!clusterLabel) {
-        return '#7f8596';
-    }
-
-    let hash = 0;
-    for (let i = 0; i < clusterLabel.length; i += 1) {
-        hash = clusterLabel.charCodeAt(i) + ((hash << 5) - hash);
-    }
-
-    const hue = Math.abs(hash) % 360;
-    return `hsl(${hue}, 63%, 48%)`;
-}
 
 function getPointIdFromEvent(event: unknown, sourcePoints: SemanticMapPoint[]): string | null {
     const maybeEvent = event as EChartEventPoint;
@@ -114,6 +102,23 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
     const isDark = resolvedTheme === 'dark';
 
     const filteredPoints = points;
+
+    const [colorMode, setColorMode] = useState<MapColorMode>('cluster');
+    // A legend entry the user clicked: its points stay lit and the rest fade.
+    const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
+
+    const coloring = useMemo(() => computeMapColoring(points, colorMode), [points, colorMode]);
+    const colorByKey = useMemo(
+        () => new Map(coloring.legend.map((entry) => [entry.key, entry.color])),
+        [coloring],
+    );
+    // Drop a highlight whose entry no longer exists (e.g. after switching modes).
+    const activeHighlight = highlightedKey && colorByKey.has(highlightedKey) ? highlightedKey : null;
+
+    const changeColorMode = (mode: MapColorMode) => {
+        setColorMode(mode);
+        setHighlightedKey(null);
+    };
 
     const selectedPoint = useMemo(() => {
         if (!selectedId) {
@@ -177,14 +182,19 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
                     type: 'scatter3D',
                     data: filteredPoints.map((point) => {
                         const isSelected = point.id === selectedId;
+                        const keys = coloring.keysByPointId.get(point.id) ?? [];
+                        const isHighlighted = activeHighlight != null && keys.includes(activeHighlight);
+                        const isDimmed = activeHighlight != null && !isHighlighted && !isSelected;
+                        // A highlighted tag recolors every video carrying it, not only those it already colors.
+                        const colorKey = isHighlighted ? activeHighlight : keys[0];
 
                         return {
                             id: point.id,
                             value: [point.x, point.y, point.z],
                             symbolSize: isSelected ? 18 : 10,
                             itemStyle: {
-                                color: colorFromCluster(point.clusterLabel),
-                                opacity: isSelected ? 1 : 0.84,
+                                color: (colorKey && colorByKey.get(colorKey)) || '#9ca3af',
+                                opacity: isSelected ? 1 : isDimmed ? 0.12 : 0.84,
                                 borderColor: isDark ? '#18181b' : '#f4f4f5',
                                 borderWidth: isSelected ? 2.4 : 0.7,
                             },
@@ -197,7 +207,7 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
                 },
             ],
         } as unknown as EChartsOption;
-    }, [filteredPoints, selectedId, isDark]);
+    }, [filteredPoints, selectedId, isDark, coloring, colorByKey, activeHighlight]);
 
     const resetView = useCallback(() => {
         chartRef.current?.setOption({
@@ -276,6 +286,60 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
                         // Right-drag pans the 3D view, so keep the browser menu out of the way.
                         onContextMenu={(event) => event.preventDefault()}
                     >
+                        {/* Overlay controls: the wrapper lets drags through to the chart; the controls themselves take clicks. */}
+                        <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-x-3 gap-y-2">
+                            <div
+                                role="radiogroup"
+                                aria-label="Color points by"
+                                className="pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-200 bg-white/90 p-0.5 text-xs font-medium shadow-sm backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900/90"
+                            >
+                                {(['cluster', 'tag'] as const).map((mode) => (
+                                    <button
+                                        key={mode}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={colorMode === mode}
+                                        onClick={() => changeColorMode(mode)}
+                                        className={cn(
+                                            'rounded-md px-2.5 py-1 transition-colors',
+                                            colorMode === mode
+                                                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                                                : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800',
+                                        )}
+                                    >
+                                        {mode === 'cluster' ? 'Cluster' : 'Tag'}
+                                    </button>
+                                ))}
+                            </div>
+
+                            <ul aria-label="Legend" className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+                                {coloring.legend.map((entry) => {
+                                    const isActive = activeHighlight === entry.key;
+                                    return (
+                                        <li key={entry.key}>
+                                            <button
+                                                type="button"
+                                                aria-pressed={isActive}
+                                                title={isActive ? 'Show all points' : `Highlight ${entry.label}`}
+                                                onClick={() => setHighlightedKey(isActive ? null : entry.key)}
+                                                className={cn(
+                                                    'pointer-events-auto inline-flex max-w-56 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs backdrop-blur-sm transition-colors',
+                                                    isActive
+                                                        ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                                                        : 'border-zinc-200 bg-white/90 text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:bg-zinc-800',
+                                                    activeHighlight && !isActive && 'opacity-60',
+                                                )}
+                                            >
+                                                <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: entry.color }} />
+                                                <span className="truncate">{entry.label}</span>
+                                                <span className={isActive ? 'opacity-70' : 'text-zinc-400 dark:text-zinc-500'}>{entry.count}</span>
+                                            </button>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </div>
+
                         {/* Merge (not replace) option updates so selecting a point keeps the current camera. */}
                         <ReactECharts
                             option={chartOption}
