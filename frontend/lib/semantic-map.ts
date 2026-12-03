@@ -1,4 +1,4 @@
-import type { SemanticMapPoint, SemanticMapStatus } from './types';
+import type { SemanticMapPoint, SemanticMapStatus, Tag } from './types';
 
 const API_BASE_URL = process.env.API_URL || 'http://backend:8000';
 const DEFAULT_SEMANTIC_MAP_ENDPOINT = process.env.SEMANTIC_MAP_ENDPOINT || '/semantic-map';
@@ -31,6 +31,7 @@ type RawSemanticMapPoint = {
     video_url?: string | null;
     clusterLabel?: string | null;
     cluster_label?: string | null;
+    tags?: unknown;
 };
 
 function toNumber(value: unknown): number | null {
@@ -55,6 +56,20 @@ function toNonEmptyString(value: unknown): string | null {
 
     const trimmed = value.trim();
     return trimmed ? trimmed : null;
+}
+
+function toTags(value: unknown): Tag[] {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+
+    return value.flatMap((raw) => {
+        const tag = raw as Partial<Tag> | null;
+        if (typeof tag?.id !== 'number' || typeof tag.name !== 'string') {
+            return [];
+        }
+        return [{ id: tag.id, name: tag.name, color: typeof tag.color === 'string' ? tag.color : 'grey' }];
+    });
 }
 
 function resolveApiUrl(pathOrUrl: string | null): string | null {
@@ -94,6 +109,7 @@ function adaptPoint(raw: RawSemanticMapPoint): SemanticMapPoint | null {
         thumbnailUrl: resolveApiUrl(toNonEmptyString(raw.thumbnailUrl) || toNonEmptyString(raw.thumbnail_url)),
         videoUrl: resolveApiUrl(toNonEmptyString(raw.videoUrl) || toNonEmptyString(raw.video_url)),
         clusterLabel: toNonEmptyString(raw.clusterLabel) || toNonEmptyString(raw.cluster_label),
+        tags: toTags(raw.tags),
     };
 }
 

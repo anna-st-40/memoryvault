@@ -103,6 +103,7 @@ def _to_semantic_map_point_from_index(
         thumbnail_url=_build_thumbnail_url(video),
         video_url=f"/videos/{video_id}/stream",
         cluster_label=cluster_label,
+        tags=[schemas.Tag.model_validate(tag) for tag in video.tags],
     )
 
 # --- Video Endpoints ---

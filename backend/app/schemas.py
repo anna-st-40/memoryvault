@@ -147,6 +147,7 @@ class SemanticMapPoint(BaseModel):
     thumbnail_url: str | None = None
     video_url: str | None = None
     cluster_label: str | None = None
+    tags: list[Tag] = []
 
 
 class MapLayoutRequest(BaseModel):
