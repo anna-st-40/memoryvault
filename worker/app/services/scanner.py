@@ -13,6 +13,7 @@ Directory roles:
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import logging
@@ -143,8 +144,12 @@ def _trim_hallucinations(transcription: dict[str, Any], duration: float) -> dict
 
 
 def _get_video_metadata(video_path: str) -> dict[str, Any]:
-    """Extract duration and creation time via ffprobe."""
-    result: dict[str, Any] = {"duration": None, "metadata_time": None}
+    """Extract duration and creation time via ffprobe.
+
+    metadata_time comes from the file's embedded tags when present, otherwise
+    from its modification time; metadata_time_embedded says which.
+    """
+    result: dict[str, Any] = {"duration": None, "metadata_time": None, "metadata_time_embedded": False}
     try:
         dur = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration",
@@ -189,7 +194,9 @@ def _get_video_metadata(video_path: str) -> dict[str, Any]:
     except Exception as exc:
         logger.warning("Could not get metadata for %s: %s", video_path, exc)
 
-    if result["metadata_time"] is None:
+    if result["metadata_time"] is not None:
+        result["metadata_time_embedded"] = True
+    else:
         try:
             result["metadata_time"] = datetime.fromtimestamp(
                 Path(video_path).stat().st_mtime, timezone.utc
@@ -215,12 +222,17 @@ def _get_recorded_at(video_path: str) -> str | None:
     """Derive recorded_at string from filename date + metadata time.
 
     Returns a naive local timestamp ("2020-12-31T23:58:00") when the metadata
-    agrees with the filename date, otherwise just the filename date.
+    agrees with the filename date, otherwise just the filename date. Files whose
+    name doesn't follow the date convention use the creation time embedded in
+    their metadata instead (None if there is none).
     """
     filename_date = _parse_filename_date(Path(video_path).name)
+    metadata = _get_video_metadata(video_path)
+    metadata_time = metadata.get("metadata_time")
     if not filename_date:
+        if metadata_time and metadata.get("metadata_time_embedded"):
+            return _to_local(metadata_time).isoformat()
         return None
-    metadata_time = _get_video_metadata(video_path).get("metadata_time")
     if metadata_time:
         local_time = _to_local(metadata_time)
         if local_time.strftime("%Y-%m-%d") == filename_date:
@@ -257,21 +269,31 @@ def _generate_thumbnail(video_path: Path, output_path: Path, ts: float = 2.5) ->
     )
 
 
+def _year_folder(source_path: str) -> str:
+    """Year folder for a file from new/: filename date, else metadata date, else 'unknown'."""
+    date_str = _parse_filename_date(Path(source_path).name)
+    if not date_str and os.path.exists(source_path):
+        date_str = _get_recorded_at(source_path)
+    return date_str[:4] if date_str else "unknown"
+
+
 def _compute_raw_target(source_path: str) -> str:
     """Return the raw/ destination path for a file from new/."""
     p = Path(source_path)
-    date_str = _parse_filename_date(p.name)
-    year = date_str[:4] if date_str else "unknown"
     target_name = p.stem + ".mp4" if p.suffix.lower() == ".mts" else p.name
-    return os.path.join(RAW_DIR, year, target_name)
+    if not os.path.exists(source_path) and not _parse_filename_date(p.name):
+        # Already moved by an interrupted earlier attempt; its year came from
+        # metadata we can no longer read from new/, so find where it went.
+        moved = next(Path(RAW_DIR).glob(f"*/{glob.escape(target_name)}"), None)
+        if moved is not None:
+            return str(moved)
+    return os.path.join(RAW_DIR, _year_folder(source_path), target_name)
 
 
 def _compute_originals_target(source_path: str) -> str:
     """Return the originals/ archive path for an MTS file from new/."""
     p = Path(source_path)
-    date_str = _parse_filename_date(p.name)
-    year = date_str[:4] if date_str else "unknown"
-    return os.path.join(ORIGINALS_DIR, year, p.name)
+    return os.path.join(ORIGINALS_DIR, _year_folder(source_path), p.name)
 
 
 # ---------------------------------------------------------------------------
