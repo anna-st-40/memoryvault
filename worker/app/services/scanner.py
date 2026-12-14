@@ -267,17 +267,19 @@ THUMBNAIL_VERSION = 2
 def _generate_thumbnail(video_path: Path, output_path: Path, ts: float = 2.5) -> None:
     """Extract a JPEG thumbnail from the video at timestamp ts.
 
-    The frame is 640 px wide and keeps the video's aspect ratio (after ffmpeg
-    applies rotation metadata), so portrait videos are not squashed; the UI
-    crops it to fit with object-cover. Written to a temp file first so a failed
-    run never leaves a broken thumbnail behind.
+    The frame is 640 px wide with square pixels at the video's display aspect
+    ratio (after ffmpeg applies rotation metadata). Sizing by DAR rather than
+    the stored pixel size matters for anamorphic footage (e.g. 1440x1080 shown
+    as 16:9), which would otherwise come out squeezed, since browsers ignore a
+    JPEG's pixel aspect. The UI letterboxes it with object-contain. Written to
+    a temp file first so a failed run never leaves a broken thumbnail behind.
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = output_path.with_name(f".{output_path.stem}.tmp{output_path.suffix}")
     try:
         subprocess.run(
             ["ffmpeg", "-y", "-ss", str(ts), "-i", str(video_path),
-             "-vframes", "1", "-vf", "scale=640:-2", "-q:v", "2", str(tmp_path)],
+             "-vframes", "1", "-vf", "scale=640:trunc(640/dar/2)*2,setsar=1", "-q:v", "2", str(tmp_path)],
             check=True, capture_output=True,
         )
         if not tmp_path.is_file() or tmp_path.stat().st_size == 0:
