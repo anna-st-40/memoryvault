@@ -259,14 +259,66 @@ def _remux_mts(src: Path, dst: Path) -> None:
         logger.warning("Could not restore creation time for %s: %s", dst, exc)
 
 
+# Bump when thumbnail rendering changes; existing thumbnails are then redone
+# once on worker startup (see regenerate_thumbnails).
+THUMBNAIL_VERSION = 2
+
+
 def _generate_thumbnail(video_path: Path, output_path: Path, ts: float = 2.5) -> None:
-    """Extract a JPEG thumbnail from the video at timestamp ts."""
+    """Extract a JPEG thumbnail from the video at timestamp ts.
+
+    The frame is 640 px wide and keeps the video's aspect ratio (after ffmpeg
+    applies rotation metadata), so portrait videos are not squashed; the UI
+    crops it to fit with object-cover. Written to a temp file first so a failed
+    run never leaves a broken thumbnail behind.
+    """
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        ["ffmpeg", "-y", "-ss", str(ts), "-i", str(video_path),
-         "-vframes", "1", "-vf", "scale=640:360", "-q:v", "2", str(output_path)],
-        check=True, capture_output=True,
-    )
+    tmp_path = output_path.with_name(f".{output_path.stem}.tmp{output_path.suffix}")
+    try:
+        subprocess.run(
+            ["ffmpeg", "-y", "-ss", str(ts), "-i", str(video_path),
+             "-vframes", "1", "-vf", "scale=640:-2", "-q:v", "2", str(tmp_path)],
+            check=True, capture_output=True,
+        )
+        if not tmp_path.is_file() or tmp_path.stat().st_size == 0:
+            raise RuntimeError(f"ffmpeg produced no frame at {ts}s")
+        os.replace(tmp_path, output_path)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+def regenerate_thumbnails() -> None:
+    """Redo every thumbnail once after THUMBNAIL_VERSION changes.
+
+    Thumbnails made before version 2 were forced to 640x360, which squashed
+    portrait videos. A marker file in THUMBNAILS_DIR records the version done.
+    """
+    marker = Path(THUMBNAILS_DIR) / ".thumbnail-version"
+    try:
+        if int(marker.read_text().strip()) >= THUMBNAIL_VERSION:
+            return
+    except (OSError, ValueError):
+        pass
+
+    db = SessionLocal()
+    try:
+        videos = db.query(models.Video).filter(models.Video.thumbnail_path.isnot(None)).all()
+        logger.info("Regenerating %d thumbnail(s) for thumbnail version %d", len(videos), THUMBNAIL_VERSION)
+        done = 0
+        for video in videos:
+            if not os.path.isfile(video.path):
+                continue
+            try:
+                _generate_thumbnail(Path(video.path), Path(THUMBNAILS_DIR) / f"{video.id}.jpg")
+                done += 1
+            except Exception as exc:
+                logger.warning("Could not regenerate thumbnail for video %d: %s", video.id, exc)
+        logger.info("Regenerated %d of %d thumbnail(s)", done, len(videos))
+    finally:
+        db.close()
+
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(f"{THUMBNAIL_VERSION}\n")
 
 
 def _year_folder(source_path: str) -> str:

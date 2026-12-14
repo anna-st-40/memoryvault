@@ -75,7 +75,7 @@ export default function VideoCard({
     const cardContent = (
         <div className={`group flex h-full flex-col overflow-hidden rounded-lg border bg-white transition-colors dark:bg-zinc-900 ${borderClass}`}>
             {/* Thumbnail */}
-            <div className="relative aspect-video w-full overflow-hidden bg-zinc-100 dark:bg-zinc-800">
+            <div className={`relative aspect-video w-full overflow-hidden ${thumbnailUrl && video.thumbnail_path ? 'bg-black' : 'bg-zinc-100 dark:bg-zinc-800'}`}>
                 {editMode && (
                     <div className="absolute right-2 top-2 z-10">
                         {selected ? (
@@ -92,7 +92,7 @@ export default function VideoCard({
                     <img
                         src={thumbnailUrl}
                         alt={video.title ?? video.filename}
-                        className="absolute inset-0 h-full w-full object-cover"
+                        className="absolute inset-0 h-full w-full object-contain"
                     />
                 ) : (
                     <div className="absolute inset-0 flex items-center justify-center">

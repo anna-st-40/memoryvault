@@ -29,12 +29,12 @@ export default function CitationCard({ citation, index }: CitationCardProps) {
         <Link href={citation.video_url}>
             <div className="group flex gap-3 overflow-hidden rounded-lg border border-zinc-200 bg-white p-3 transition-colors hover:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-600">
                 {/* Thumbnail */}
-                <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded bg-zinc-100 dark:bg-zinc-800">
+                <div className={`relative h-16 w-28 shrink-0 overflow-hidden rounded ${thumbnailUrl ? 'bg-black' : 'bg-zinc-100 dark:bg-zinc-800'}`}>
                     {thumbnailUrl ? (
                         <img
                             src={thumbnailUrl}
                             alt={citation.video_title}
-                            className="absolute inset-0 h-full w-full object-cover"
+                            className="absolute inset-0 h-full w-full object-contain"
                         />
                     ) : (
                         <div className="absolute inset-0 flex items-center justify-center">

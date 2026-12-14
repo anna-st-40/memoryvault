@@ -72,11 +72,13 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(function VideoP
     }));
 
     return (
-        <div className="relative overflow-hidden rounded-lg border border-zinc-200 bg-black shadow-lg dark:border-zinc-800">
+        // Fixed 16:9 frame: portrait videos fit inside it with black bars on
+        // the sides instead of growing as tall as their width would make them.
+        <div className="relative aspect-video overflow-hidden rounded-lg border border-zinc-200 bg-black shadow-lg dark:border-zinc-800">
             <video
                 ref={videoRef}
                 controls
-                className="w-full"
+                className="absolute inset-0 h-full w-full object-contain"
                 onTimeUpdate={handleTimeUpdate}
                 onSeeked={handleSeeked}
                 onError={(e) => {

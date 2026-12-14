@@ -62,7 +62,7 @@ export default function SemanticMapDetailsPanel({
                                 height={360}
                                 loading="eager"
                                 unoptimized
-                                className="h-auto w-full"
+                                className="aspect-video h-auto w-full bg-black object-contain"
                             />
 
                             <Link

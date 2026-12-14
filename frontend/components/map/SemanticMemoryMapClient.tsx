@@ -382,7 +382,7 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
                                         height={128}
                                         loading="eager"
                                         unoptimized
-                                        className="h-auto w-full"
+                                        className="aspect-video h-auto w-full bg-black object-contain"
                                     />
                                 )}
                                 <div className="px-3 py-2">

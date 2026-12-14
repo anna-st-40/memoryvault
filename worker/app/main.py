@@ -360,4 +360,7 @@ if __name__ == "__main__":
     ).start()
     threading.Thread(target=_indexing_loop, name="indexing", daemon=True).start()
 
+    from app.services.scanner import regenerate_thumbnails
+    threading.Thread(target=regenerate_thumbnails, name="thumbnails", daemon=True).start()
+
     _run_ingest_dispatcher(transcribe_wakeup)
