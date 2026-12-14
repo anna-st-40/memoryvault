@@ -1,22 +1,29 @@
+# syntax=docker/dockerfile:1
 FROM python:3.13-slim
 
-ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    POETRY_VIRTUALENVS_CREATE=false
 
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 
+RUN --mount=type=cache,target=/root/.cache/pip pip install poetry
+
 WORKDIR /app
 
-COPY shared/ /shared/
-RUN pip install /shared/
-
-# Install CPU-only torch before poetry resolves sentence-transformers,
-# otherwise pip defaults to the CUDA build (~15GB).
-RUN pip install torch --extra-index-url ${TORCH_INDEX_URL}
-
+# Third-party dependencies first, so code changes don't reinstall them.
+# The lockfile pins CPU-only torch (see pyproject.toml).
+# poetry needs the shared path dependency to exist; a stub is enough here,
+# the real package is installed below.
 COPY backend/pyproject.toml backend/poetry.lock ./
-RUN pip install poetry && \
-    poetry config virtualenvs.create false && \
+COPY shared/pyproject.toml /shared/
+RUN --mount=type=cache,target=/root/.cache/pypoetry \
+    --mount=type=cache,target=/root/.cache/pip \
+    mkdir -p /shared/memoryvault_shared && touch /shared/memoryvault_shared/__init__.py && \
     poetry install --no-root --only main
+
+COPY shared/ /shared/
+RUN pip install --no-cache-dir --no-deps --force-reinstall /shared/
 
 COPY backend/ .
 

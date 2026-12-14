@@ -1,0 +1,22 @@
+# Build context for backend/ and worker/ (compose uses the repo root).
+# Only shared/, backend/ and worker/ are needed; everything else just slows the build.
+.git
+.env
+.env.*
+docs
+frontend
+process_demos
+test_vids
+test_volume
+thumbnails
+database
+
+**/.venv
+**/venv
+**/node_modules
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.DS_Store

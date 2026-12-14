@@ -14,10 +14,24 @@ dependencies = [
     "memoryvault-shared @ file:../shared",
     "sentence-transformers>=2.2.0,<4.0.0",
     "numpy>=2.4.4,<3.0.0",
+    "torch",
 ]
 
 [tool.poetry]
 package-mode = false
+
+# CPU-only torch on Linux (Docker): the PyPI build pulls several GB of CUDA libraries.
+# The CPU index labels its Linux wheels "+cpu" only, so macOS keeps using PyPI.
+[tool.poetry.dependencies]
+torch = [
+    {markers = "sys_platform == 'darwin'", source = "pypi"},
+    {markers = "sys_platform != 'darwin'", source = "pytorch-cpu"},
+]
+
+[[tool.poetry.source]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+priority = "explicit"
 
 
 [build-system]

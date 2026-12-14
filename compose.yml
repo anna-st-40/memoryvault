@@ -9,6 +9,8 @@ services:
       - ${MEDIA_DIR}:/data
       - ./thumbnails:/app/thumbnails
       - ./database:/app/database
+      # Downloaded models (Hugging Face, torch hub) survive rebuilds
+      - model-cache:/root/.cache
     environment:
       MEMORYVAULT_BASE: ${MEMORYVAULT_BASE}
       THUMBNAILS_DIR: ${THUMBNAILS_DIR}
@@ -34,6 +36,7 @@ services:
       - ${MEDIA_DIR}:/data
       - ./thumbnails:/app/thumbnails
       - ./database:/app/database
+      - model-cache:/root/.cache
     environment:
       MEMORYVAULT_BASE: ${MEMORYVAULT_BASE}
       THUMBNAILS_DIR: ${THUMBNAILS_DIR}
@@ -53,3 +56,6 @@ services:
       API_URL: http://backend:8000
     ports:
       - "8765:3000"
+
+volumes:
+  model-cache:
