@@ -191,9 +191,9 @@ export default function DateRail({ videos, gridRef, topOffset, className, style 
 
     function onPointerDown(e: PointerEvent<HTMLDivElement>) {
         if (e.button !== 0) return;
-        e.preventDefault();
+        // Let the browser focus the bar itself: a click then gets no focus ring, which is
+        // kept for keyboard focus. (Cancelling this event and calling focus() shows the ring.)
         e.currentTarget.setPointerCapture(e.pointerId);
-        e.currentTarget.focus({ preventScroll: true });
         dragging.current = true;
         const month = monthAt(e.clientY);
         setDragMonth(month);
