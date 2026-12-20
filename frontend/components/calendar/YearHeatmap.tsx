@@ -94,7 +94,6 @@ function YearHeatmap({ year, byDay, measure, selectedDay, focusDay, today, onSel
                                     tabIndex={key === focusDay ? 0 : -1}
                                     aria-label={label}
                                     aria-pressed={key === selectedDay}
-                                    title={label}
                                     onClick={() => onSelect(key)}
                                     onKeyDown={(e) => onKeyDown(e, key)}
                                     className={cn(

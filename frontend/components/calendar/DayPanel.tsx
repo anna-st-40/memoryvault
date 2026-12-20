@@ -4,21 +4,14 @@ import Link from 'next/link';
 import { CirclePlayIcon } from 'lucide-react';
 import type { Video } from '@/lib/types';
 import { videoThumbnailUrl } from '@/lib/api';
-import { isDateOnly, parseRecordedAt } from '@/lib/dates';
 import { formatSeconds } from '@/lib/time';
-import { formatDuration, plural } from './calendar-data';
+import { formatDuration, plural, timeOfDay } from './calendar-data';
 
 interface DayPanelProps {
     eyebrow: string;
     title: string;
     videos: Video[];
     emptyText: string;
-}
-
-function timeOfDay(video: Video): string | null {
-    if (!video.recorded_at || isDateOnly(video.recorded_at)) return null;
-    const date = parseRecordedAt(video.recorded_at);
-    return date ? date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null;
 }
 
 /** The videos of the selected day (or the undated ones), beside the calendar. */

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, PointerEvent } from 'react';
 import { FunnelIcon } from 'lucide-react';
 import { getVideos } from '@/lib/api';
 import type { Tag, Video } from '@/lib/types';
@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import YearHeatmap from './YearHeatmap';
 import DayPanel from './DayPanel';
+import DayHoverCard from './DayHoverCard';
 import type { Measure } from './calendar-data';
 import { buildCalendarData, LEVEL_LABELS, plural } from './calendar-data';
 
@@ -41,6 +42,7 @@ export default function CalendarView() {
     const [pickedDay, setPickedDay] = useState<string | null>(null);
     const [showUndated, setShowUndated] = useState(false);
     const [tagIds, setTagIds] = useState<Set<number>>(new Set());
+    const [hovered, setHovered] = useState<{ day: string; anchor: DOMRect } | null>(null);
     const focusAfterMove = useRef<string | null>(null);
 
     useEffect(() => {
@@ -103,6 +105,26 @@ export default function CalendarView() {
         focusAfterMove.current = null;
         document.querySelector<HTMLButtonElement>(`[data-day="${day}"]`)?.focus();
     }, [pickedDay]);
+
+    // One shared hover card for every cell, found by delegation rather than a tooltip per day.
+    function onGridPointerOver(e: PointerEvent<HTMLElement>) {
+        if (e.pointerType !== 'mouse') return;
+        const cell = (e.target as HTMLElement).closest<HTMLElement>('[data-day]');
+        const day = cell?.dataset.day;
+        if (!cell || !day) {
+            setHovered(null);
+            return;
+        }
+        if (hovered?.day !== day) setHovered({ day, anchor: cell.getBoundingClientRect() });
+    }
+
+    // The card is placed from the cell's position, so drop it once anything scrolls.
+    useEffect(() => {
+        if (!hovered) return;
+        const hide = () => setHovered(null);
+        window.addEventListener('scroll', hide, { capture: true, passive: true });
+        return () => window.removeEventListener('scroll', hide, { capture: true });
+    }, [hovered]);
 
     function toggleTag(id: number) {
         setTagIds((prev) => {
@@ -207,7 +229,11 @@ export default function CalendarView() {
                 )}
                 {loadState === 'ready' && filtered.length > 0 && (
                     <div className="flex flex-wrap items-start gap-8">
-                        <section aria-label="Videos per day" className="flex min-w-0 flex-[999_1_56rem] flex-col gap-6 overflow-x-auto pb-2">
+                        <section
+                            aria-label="Videos per day"
+                            onPointerOver={onGridPointerOver}
+                            onPointerLeave={() => setHovered(null)}
+                            className="flex min-w-0 flex-[999_1_56rem] flex-col gap-6 overflow-x-auto pb-2">
                             <div className="flex items-center gap-4 text-xs text-muted-foreground">
                                 <span>{measure === 'count' ? 'Videos per day' : 'Minutes per day'}</span>
                                 <div className="flex gap-2.5">
@@ -256,6 +282,9 @@ export default function CalendarView() {
                             ) : null}
                         </aside>
                     </div>
+                )}
+                {loadState === 'ready' && hovered && (
+                    <DayHoverCard day={hovered.day} stats={data.byDay.get(hovered.day)} anchor={hovered.anchor} />
                 )}
             </main>
         </div>
