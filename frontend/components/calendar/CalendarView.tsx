@@ -251,7 +251,7 @@ export default function CalendarView() {
                                     eyebrow="Selected day"
                                     title={selectedTitle}
                                     videos={selectedStats?.videos ?? []}
-                                    emptyText="Pick a colored square to see its videos."
+                                    emptyText="Nothing recorded on this day. Pick a colored square."
                                 />
                             ) : null}
                         </aside>
