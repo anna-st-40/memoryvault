@@ -245,9 +245,9 @@ export default function DateRail({ videos, gridRef, topOffset, className, style 
         const top = Math.min(model.newest, y * 12 + 11);
         const bottom = Math.max(model.oldest, y * 12);
         const rows = top - bottom + 1;
-        // Only label a year when its stretch of the bar has room for the text.
+        // Label each year at its January
         if ((rows / model.span) * barHeight >= 14) {
-            years.push({ year: y, top: `${((model.newest - top + rows / 2) / model.span) * 100}%` });
+            years.push({ year: y, top: position(bottom) });
         }
         if (y * 12 > model.oldest) boundaries.push(`${((model.newest - y * 12 + 1) / model.span) * 100}%`);
     }
