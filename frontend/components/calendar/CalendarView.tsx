@@ -37,7 +37,7 @@ function addDays(key: string, days: number): string {
 export default function CalendarView() {
     const [videos, setVideos] = useState<Video[]>([]);
     const [loadState, setLoadState] = useState<LoadState>('loading');
-    const [measure, setMeasure] = useState<Measure>('count');
+    const [measure, setMeasure] = useState<Measure>('minutes');
     const [pickedDay, setPickedDay] = useState<string | null>(null);
     const [showUndated, setShowUndated] = useState(false);
     const [tagIds, setTagIds] = useState<Set<number>>(new Set());
@@ -126,7 +126,7 @@ export default function CalendarView() {
                 <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-2 sm:px-6 lg:px-8">
                     <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-50">Calendar</h1>
                     <div role="group" aria-label="Measure" className="flex gap-0.5 rounded-lg bg-muted p-0.75">
-                        {(['count', 'minutes'] as const).map((m) => (
+                        {(['minutes', 'count'] as const).map((m) => (
                             <button
                                 key={m}
                                 type="button"
