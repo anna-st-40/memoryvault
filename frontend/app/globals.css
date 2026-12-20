@@ -41,6 +41,12 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* Heatmap scale, from no videos (0) to the most (4). See lib/heatmap.ts. */
+  --heat-0: oklch(0.967 0.001 286.375);
+  --heat-1: oklch(0.932 0.032 255.585);
+  --heat-2: oklch(0.809 0.105 251.813);
+  --heat-3: oklch(0.623 0.214 259.815);
+  --heat-4: oklch(0.424 0.199 265.638);
 }
 
 body {
@@ -123,6 +129,11 @@ body {
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  --heat-0: oklch(0.274 0.006 286.033);
+  --heat-1: oklch(0.379 0.146 265.522);
+  --heat-2: oklch(0.488 0.243 264.376);
+  --heat-3: oklch(0.623 0.214 259.815);
+  --heat-4: oklch(0.809 0.105 251.813);
 }
 
 @layer base {
