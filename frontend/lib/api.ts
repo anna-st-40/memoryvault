@@ -97,6 +97,23 @@ export async function deleteVideo(videoId: number): Promise<{ message: string }>
     });
 }
 
+/** Use the frame at timeSec as the video's thumbnail; returns the updated video. */
+export async function setVideoThumbnail(videoId: number, timeSec: number): Promise<Video> {
+    return apiFetch<Video>(`/videos/${videoId}/thumbnail`, {
+        method: 'PUT',
+        body: JSON.stringify({ time_sec: timeSec }),
+    });
+}
+
+/**
+ * The video's thumbnail image. The query changes with the picked frame, so a
+ * browser that cached the old image loads the new one.
+ */
+export function videoThumbnailUrl(video: Pick<Video, 'id' | 'thumbnail_time_sec'>): string {
+    const version = video.thumbnail_time_sec == null ? '' : `?t=${video.thumbnail_time_sec}`;
+    return `${API_BASE_URL}/thumbnails/${video.id}.jpg${version}`;
+}
+
 export async function retranscribeVideo(videoId: number): Promise<RetranscribeJobStatus> {
     return apiFetch<RetranscribeJobStatus>(`/videos/${videoId}/retranscribe`, {
         method: 'POST',

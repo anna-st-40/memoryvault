@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Literal
 
 class Tag(BaseModel):
@@ -98,6 +98,7 @@ class VideoPatch(BaseModel):
 
 class Video(VideoBase):
     id: int
+    thumbnail_time_sec: float | None = None
     transcript_status: Literal["ready", "queued", "processing", "failed"] = "ready"
     tags: list[Tag] = []
     created_at: datetime
@@ -105,6 +106,11 @@ class Video(VideoBase):
 
     class Config:
         from_attributes = True
+
+
+class VideoThumbnailSet(BaseModel):
+    """Use the frame at time_sec (seconds from the start) as the video's thumbnail."""
+    time_sec: float = Field(ge=0, allow_inf_nan=False)
 
 
 class TranscriptSegmentBase(BaseModel):

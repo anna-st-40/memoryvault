@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import type { Video } from '@/lib/types';
+import { videoThumbnailUrl } from '@/lib/api';
 import TagChip from '@/components/TagChip';
 import { formatRecordedAt } from '@/lib/dates';
 import { formatSeconds } from '@/lib/time';
@@ -66,7 +67,7 @@ export default function VideoCard({
     showTagColors = true,
 }: VideoCardProps) {
     const excerpt = getTranscriptExcerpt(video.transcript_text, searchQuery);
-    const thumbnailUrl = video.id ? `/api/thumbnails/${video.id}.jpg` : null;
+    const thumbnailUrl = video.id ? videoThumbnailUrl(video) : null;
 
     const borderClass = editMode && selected
         ? 'border-blue-500 dark:border-blue-400'

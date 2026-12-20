@@ -47,6 +47,8 @@ class Video(Base):
     duration_sec = Column(Float, nullable=True)
     transcript_text = Column(String, nullable=True)
     thumbnail_path = Column(String, nullable=True)
+    # Seconds into the video the user picked the thumbnail frame from; null = default.
+    thumbnail_time_sec = Column(Float, nullable=True)
     file_hash = Column(String, nullable=True, unique=True, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

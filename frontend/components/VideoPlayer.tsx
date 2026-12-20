@@ -10,6 +10,11 @@ interface VideoPlayerProps {
 
 export interface VideoPlayerRef {
     togglePlayPause: () => void;
+    /**
+     * Start time in seconds of the frame on screen. More exact than the
+     * playhead (currentTime), which can be anywhere within that frame.
+     */
+    getFrameTime: () => number | null;
 }
 
 const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(function VideoPlayer(
@@ -24,6 +29,24 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(function VideoP
     const lastSeekRef = useRef<number>(0);
     const isSeekingRef = useRef<boolean>(false);
     const lastExternalTimeRef = useRef<number>(0);
+    const presentedFrameTimeRef = useRef<number | null>(null);
+
+    // Note the timestamp of each frame as it is shown, including after a seek
+    // while paused.
+    useEffect(() => {
+        const video = videoRef.current;
+        if (!video || !('requestVideoFrameCallback' in video)) return;
+        let handle: number;
+        const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
+            presentedFrameTimeRef.current = metadata.mediaTime;
+            handle = video.requestVideoFrameCallback(onFrame);
+        };
+        handle = video.requestVideoFrameCallback(onFrame);
+        return () => {
+            video.cancelVideoFrameCallback(handle);
+            presentedFrameTimeRef.current = null;
+        };
+    }, [videoPath]);
 
     // Handle external time changes (from transcript segment clicks)
     useEffect(() => {
@@ -69,6 +92,10 @@ const VideoPlayer = forwardRef<VideoPlayerRef, VideoPlayerProps>(function VideoP
                 }
             }
         },
+        // Browsers without requestVideoFrameCallback: a paused player shows
+        // the frame that started last before currentTime, which the backend
+        // picks out too.
+        getFrameTime: () => presentedFrameTimeRef.current ?? videoRef.current?.currentTime ?? null,
     }));
 
     return (
