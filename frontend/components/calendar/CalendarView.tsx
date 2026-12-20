@@ -209,7 +209,7 @@ export default function CalendarView() {
                     <div className="flex flex-wrap items-start gap-8">
                         <section aria-label="Videos per day" className="flex min-w-0 flex-[999_1_56rem] flex-col gap-6 overflow-x-auto pb-2">
                             <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                                <span>{measure === 'count' ? 'Videos per day' : 'Minutes recorded per day'}</span>
+                                <span>{measure === 'count' ? 'Videos per day' : 'Minutes per day'}</span>
                                 <div className="flex gap-2.5">
                                     {Array.from({ length: HEAT_STEPS }, (_, level) => (
                                         <span key={level} className="flex items-center gap-1">
@@ -251,7 +251,7 @@ export default function CalendarView() {
                                     eyebrow="Selected day"
                                     title={selectedTitle}
                                     videos={selectedStats?.videos ?? []}
-                                    emptyText="Nothing recorded on this day. Pick a colored square."
+                                    emptyText="Pick a colored square to see its videos."
                                 />
                             ) : null}
                         </aside>

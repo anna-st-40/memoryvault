@@ -53,7 +53,7 @@ function YearHeatmap({ year, byDay, measure, selectedDay, focusDay, today, onSel
             <div className="w-28 shrink-0 pt-4">
                 <h2 className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-50">{year}</h2>
                 <p className="mt-0.5 text-xs text-muted-foreground">{plural(count, 'video')}</p>
-                {seconds > 0 && <p className="text-xs text-muted-foreground">{formatDuration(seconds)} recorded</p>}
+                {seconds > 0 && <p className="text-xs text-muted-foreground">{formatDuration(seconds)}</p>}
             </div>
             <div>
                 <div
