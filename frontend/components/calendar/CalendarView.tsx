@@ -213,7 +213,7 @@ export default function CalendarView() {
                                 <div className="flex gap-2.5">
                                     {Array.from({ length: HEAT_STEPS }, (_, level) => (
                                         <span key={level} className="flex items-center gap-1">
-                                            <span className="size-3 rounded-[2px]" style={{ background: heatVar(level) }} />
+                                            <span className="size-3 rounded-xs" style={{ background: heatVar(level) }} />
                                             {LEVEL_LABELS[measure][level]}
                                         </span>
                                     ))}
