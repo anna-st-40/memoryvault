@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { CirclePlayIcon } from 'lucide-react';
 import type { Video } from '@/lib/types';
+import { videoThumbnailUrl } from '@/lib/api';
 import { isDateOnly, parseRecordedAt } from '@/lib/dates';
 import { formatSeconds } from '@/lib/time';
 import { formatDuration, plural } from './calendar-data';
@@ -46,7 +47,7 @@ export default function DayPanel({ eyebrow, title, videos, emptyText }: DayPanel
                                     <div className="relative aspect-video w-20 shrink-0 overflow-hidden rounded-md bg-zinc-100 dark:bg-zinc-800">
                                         {video.thumbnail_path ? (
                                             <img
-                                                src={`/api/thumbnails/${video.id}.jpg`}
+                                                src={videoThumbnailUrl(video)}
                                                 alt=""
                                                 className="absolute inset-0 h-full w-full bg-black object-contain"
                                             />

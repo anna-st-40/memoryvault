@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from memoryvault_shared import models
 from memoryvault_shared.embeddings import EMBEDDING_MODEL, decode_vector, embed_query
+from memoryvault_shared.thumbnails import thumbnail_version_query
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +90,7 @@ def retrieve(
     for idx in top_indices:
         chunk, video = chunk_objs[idx]
         thumbnail_url = (
-            f"/thumbnails/{video.id}.jpg" if video.thumbnail_path else None
+            f"/thumbnails/{video.id}.jpg{thumbnail_version_query(video)}" if video.thumbnail_path else None
         )
         results.append(RagChunk(
             chunk_id=chunk.id,

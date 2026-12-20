@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 
 from memoryvault_shared import models
 from memoryvault_shared.database import SessionLocal
+from memoryvault_shared.thumbnails import DEFAULT_THUMBNAIL_TIME_SEC, generate_thumbnail
 
 logger = logging.getLogger(__name__)
 
@@ -264,36 +265,12 @@ def _remux_mts(src: Path, dst: Path) -> None:
 THUMBNAIL_VERSION = 2
 
 
-def _generate_thumbnail(video_path: Path, output_path: Path, ts: float = 2.5) -> None:
-    """Extract a JPEG thumbnail from the video at timestamp ts.
-
-    The frame is 640 px wide with square pixels at the video's display aspect
-    ratio (after ffmpeg applies rotation metadata). Sizing by DAR rather than
-    the stored pixel size matters for anamorphic footage (e.g. 1440x1080 shown
-    as 16:9), which would otherwise come out squeezed, since browsers ignore a
-    JPEG's pixel aspect. The UI letterboxes it with object-contain. Written to
-    a temp file first so a failed run never leaves a broken thumbnail behind.
-    """
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = output_path.with_name(f".{output_path.stem}.tmp{output_path.suffix}")
-    try:
-        subprocess.run(
-            ["ffmpeg", "-y", "-ss", str(ts), "-i", str(video_path),
-             "-vframes", "1", "-vf", "scale=640:trunc(640/dar/2)*2,setsar=1", "-q:v", "2", str(tmp_path)],
-            check=True, capture_output=True,
-        )
-        if not tmp_path.is_file() or tmp_path.stat().st_size == 0:
-            raise RuntimeError(f"ffmpeg produced no frame at {ts}s")
-        os.replace(tmp_path, output_path)
-    finally:
-        tmp_path.unlink(missing_ok=True)
-
-
 def regenerate_thumbnails() -> None:
     """Redo every thumbnail once after THUMBNAIL_VERSION changes.
 
     Thumbnails made before version 2 were forced to 640x360, which squashed
     portrait videos. A marker file in THUMBNAILS_DIR records the version done.
+    A frame the user picked is kept: it is rendered again from the same time.
     """
     marker = Path(THUMBNAILS_DIR) / ".thumbnail-version"
     try:
@@ -311,7 +288,10 @@ def regenerate_thumbnails() -> None:
             if not os.path.isfile(video.path):
                 continue
             try:
-                _generate_thumbnail(Path(video.path), Path(THUMBNAILS_DIR) / f"{video.id}.jpg")
+                ts = video.thumbnail_time_sec
+                if ts is None:
+                    ts = DEFAULT_THUMBNAIL_TIME_SEC
+                generate_thumbnail(Path(video.path), Path(THUMBNAILS_DIR) / f"{video.id}.jpg", ts)
                 done += 1
             except Exception as exc:
                 logger.warning("Could not regenerate thumbnail for video %d: %s", video.id, exc)
@@ -446,7 +426,7 @@ def ingest_job(job_id: int) -> bool:
         if not video.thumbnail_path:
             thumbnail_path = Path(THUMBNAILS_DIR) / f"{video.id}.jpg"
             try:
-                _generate_thumbnail(Path(raw_path), thumbnail_path)
+                generate_thumbnail(Path(raw_path), thumbnail_path)
                 video.thumbnail_path = str(thumbnail_path)
                 db.commit()
             except Exception as exc:

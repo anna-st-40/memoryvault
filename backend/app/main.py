@@ -16,6 +16,7 @@ from memoryvault_shared.database import engine, get_db
 from memoryvault_shared import models
 from memoryvault_shared.embeddings import EMBEDDING_MODEL, current_chunk_embeddings, decode_vector, embed_query
 from memoryvault_shared.migrations import upgrade_schema
+from memoryvault_shared.thumbnails import generate_thumbnail, thumbnail_version_query
 from app import schemas
 
 logging.basicConfig(
@@ -72,7 +73,7 @@ def _build_thumbnail_url(video: models.Video) -> str | None:
     basename = os.path.basename(thumbnail_path)
     if not basename:
         return None
-    return f"/thumbnails/{basename}"
+    return f"/thumbnails/{basename}{thumbnail_version_query(video)}"
 
 
 def _to_semantic_map_point_from_index(
@@ -192,6 +193,34 @@ def stream_video(video_id: int, db: Session = Depends(get_db)):
     if not os.path.isfile(str(video.path)):
         raise HTTPException(status_code=404, detail="Video file not found on disk")
     return FileResponse(str(video.path), media_type="video/mp4")
+
+
+@app.put("/videos/{video_id}/thumbnail", response_model=schemas.Video)
+def set_video_thumbnail(video_id: int, req: schemas.VideoThumbnailSet, db: Session = Depends(get_db)):
+    """Use the frame at req.time_sec as the thumbnail. The time is kept, so a
+    later thumbnail regeneration renders the same frame."""
+    video = _get_video_or_404(video_id, db)
+    if not os.path.isfile(str(video.path)):
+        raise HTTPException(status_code=404, detail="Video file not found on disk")
+
+    # Not rounded: on e.g. 29.97 fps video, frames start at times like 7.2072s,
+    # and rounding could move ts before the start of the frame the user saw.
+    ts = req.time_sec
+    if video.duration_sec:
+        ts = min(ts, float(video.duration_sec))
+
+    output_path = Path(thumbnails_dir) / f"{video.id}.jpg"
+    try:
+        generate_thumbnail(Path(str(video.path)), output_path, ts)
+    except (subprocess.CalledProcessError, RuntimeError) as exc:
+        logging.warning("Could not set thumbnail for video %d at %.3fs: %s", video.id, ts, exc)
+        raise HTTPException(status_code=422, detail=f"Could not extract a frame at {ts:.3f}s")
+
+    video.thumbnail_path = str(output_path)
+    video.thumbnail_time_sec = ts
+    db.commit()
+    db.refresh(video)
+    return _attach_transcript_status(db, [video])[0]
 
 
 @app.post("/videos/{video_id}/retranscribe", response_model=schemas.RetranscribeJobStatus, status_code=202)
@@ -364,6 +393,8 @@ def concatenate_videos(req: schemas.ConcatenateRequest, db: Session = Depends(ge
         try:
             shutil.copy2(str(thumbnail_src), str(thumbnail_dst))
             new_video.thumbnail_path = str(thumbnail_dst)
+            # The first part starts the joined video, so a frame picked in it is at the same time.
+            new_video.thumbnail_time_sec = first_video.thumbnail_time_sec
         except Exception as exc:
             logging.warning("Could not copy thumbnail for new video %d: %s", new_video.id, exc)
 

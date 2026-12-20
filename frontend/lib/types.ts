@@ -45,6 +45,8 @@ export interface Video {
     duration_sec: number | null;
     transcript_text: string | null;
     thumbnail_path: string | null;
+    /** Seconds into the video the user picked the thumbnail frame from; null = the default frame. */
+    thumbnail_time_sec: number | null;
     /** 'queued': in the library, waiting its turn; 'processing': being transcribed now. */
     transcript_status: 'ready' | 'queued' | 'processing' | 'failed';
     tags: Tag[];

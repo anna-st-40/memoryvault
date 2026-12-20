@@ -6,11 +6,11 @@ import Link from 'next/link';
 import VideoPlayer, { type VideoPlayerRef } from '@/components/VideoPlayer';
 import TranscriptDisplay from '@/components/TranscriptDisplay';
 import VideoTagEditor from '@/components/VideoTagEditor';
-import { getVideo, getVideoTranscriptSegments, updateVideo, retranscribeVideo, getRetranscribeJob } from '@/lib/api';
+import { getVideo, getVideoTranscriptSegments, updateVideo, retranscribeVideo, getRetranscribeJob, setVideoThumbnail } from '@/lib/api';
 import type { Video, TranscriptSegment } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ChevronLeftIcon, ClockIcon, Loader2Icon, MoreHorizontalIcon, RefreshCwIcon } from 'lucide-react';
+import { CheckIcon, ChevronLeftIcon, ClockIcon, ImageIcon, Loader2Icon, MoreHorizontalIcon, RefreshCwIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SimpleTooltip } from '@/components/simple-tooltip';
@@ -36,6 +36,8 @@ export default function VideoDetailPage() {
     const [retranscribeStatus, setRetranscribeStatus] = useState<string | null>(null);
     const [isRetranscribing, setIsRetranscribing] = useState(false);
     const [retranscribeJobId, setRetranscribeJobId] = useState<number | null>(null);
+    const [videoMenuOpen, setVideoMenuOpen] = useState(false);
+    const [thumbnailStatus, setThumbnailStatus] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
     const videoPlayerRef = useRef<VideoPlayerRef>(null);
     const titleInputRef = useRef<HTMLInputElement>(null);
 
@@ -173,6 +175,20 @@ export default function VideoDetailPage() {
         }
     };
 
+    const handleSetThumbnail = async () => {
+        const time = videoPlayerRef.current?.getFrameTime() ?? currentTime;
+        setThumbnailStatus('saving');
+        try {
+            setVideo(await setVideoThumbnail(videoId, time));
+            // Show the confirmation for a moment, then get out of the way.
+            setThumbnailStatus('done');
+            setTimeout(() => setVideoMenuOpen(false), 900);
+        } catch (err) {
+            console.error('Failed to set thumbnail:', err);
+            setThumbnailStatus('error');
+        }
+    };
+
     // Poll the queued re-transcription job; reload the transcript once it finishes.
     useEffect(() => {
         if (retranscribeJobId === null) return;
@@ -302,6 +318,49 @@ export default function VideoDetailPage() {
                         )}
                         <VideoTagEditor video={video} onChange={setVideo} />
                     </div>
+                    <DropdownMenu
+                        open={videoMenuOpen}
+                        onOpenChange={(open) => {
+                            setVideoMenuOpen(open);
+                            if (open) setThumbnailStatus('idle');
+                        }}
+                    >
+                        <SimpleTooltip label="More actions">
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label="Video actions"
+                                    className="text-muted-foreground"
+                                >
+                                    <MoreHorizontalIcon />
+                                </Button>
+                            </DropdownMenuTrigger>
+                        </SimpleTooltip>
+                        <DropdownMenuContent align="end" className="w-auto">
+                            <DropdownMenuItem
+                                disabled={thumbnailStatus === 'saving' || thumbnailStatus === 'done'}
+                                onSelect={(e) => {
+                                    // Keep the menu open so the progress and result are visible.
+                                    e.preventDefault();
+                                    handleSetThumbnail();
+                                }}
+                            >
+                                {thumbnailStatus === 'saving' ? (
+                                    <Loader2Icon className="animate-spin" />
+                                ) : thumbnailStatus === 'done' ? (
+                                    <CheckIcon />
+                                ) : (
+                                    <ImageIcon />
+                                )}
+                                {thumbnailStatus === 'done'
+                                    ? 'Thumbnail updated'
+                                    : thumbnailStatus === 'error'
+                                        ? 'Couldn’t set thumbnail. Try again'
+                                        : 'Use current frame as thumbnail'}
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </div>
 
                 <div className="flex gap-8">
