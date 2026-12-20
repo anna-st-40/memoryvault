@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { ChevronRightIcon, ClipboardCheckIcon, LayoutGridIcon, Loader2Icon, MapIcon, RefreshCwIcon, ReplaceIcon, SettingsIcon, SparkleIcon, TableIcon } from 'lucide-react';
+import { CalendarDaysIcon, ChevronRightIcon, ClipboardCheckIcon, LayoutGridIcon, Loader2Icon, MapIcon, RefreshCwIcon, ReplaceIcon, SettingsIcon, SparkleIcon, TableIcon } from 'lucide-react';
 import { triggerScan, triggerMapLayout, triggerEmbeddingIndex } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -152,6 +152,7 @@ export default function Sidebar() {
                 <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2">
                     <NavItem href="/" active={pathname === '/'} collapsed={collapsed} label="Grid" icon={<LayoutGridIcon className={NAV_ICON} />} />
                     <NavItem href="/map" active={pathname.startsWith('/map')} collapsed={collapsed} label="Map" icon={<MapIcon className={NAV_ICON} />} />
+                    <NavItem href="/calendar" active={pathname.startsWith('/calendar')} collapsed={collapsed} label="Calendar" icon={<CalendarDaysIcon className={NAV_ICON} />} />
                     {/* <NavItem href="/search" active={pathname.startsWith('/search')} collapsed={collapsed} label="Search" icon={<SearchIcon />} /> */}
                     <NavItem href="/ask" active={pathname.startsWith('/ask')} collapsed={collapsed} label="Ask" icon={<SparkleIcon className={NAV_ICON} />} />
                     <div className="flex-1" />
