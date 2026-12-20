@@ -6,10 +6,11 @@ import { useCallback, useSyncExternalStore } from 'react';
 export interface GridViewPrefs {
     showTags: boolean;
     showTagColors: boolean;
+    showDateRail: boolean;
 }
 
 const STORAGE_KEY = 'memoryvault.gridView';
-const DEFAULTS: GridViewPrefs = { showTags: true, showTagColors: true };
+const DEFAULTS: GridViewPrefs = { showTags: true, showTagColors: true, showDateRail: true };
 
 const listeners = new Set<() => void>();
 let cachedRaw: string | null = null;

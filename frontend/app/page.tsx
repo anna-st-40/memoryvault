@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import VideoCard from '@/components/VideoCard';
 import TagChip from '@/components/TagChip';
 import TagManagerModal from '@/components/TagManagerModal';
 import BulkTagPopover from '@/components/BulkTagPopover';
+import DateRail from '@/components/DateRail';
 import { getVideos, getScanStatus, triggerScan, concatenateVideos } from '@/lib/api';
 import type { Tag, Video } from '@/lib/types';
 import { formatRecordedAt } from '@/lib/dates';
@@ -64,6 +65,18 @@ export default function Home() {
     const [joinError, setJoinError] = useState<string | null>(null);
     const [showTagManager, setShowTagManager] = useState(false);
     const [viewPrefs, setViewPrefs] = useGridViewPrefs();
+    const toolbarRef = useRef<HTMLDivElement>(null);
+    const gridRef = useRef<HTMLDivElement>(null);
+    const [toolbarHeight, setToolbarHeight] = useState(56);
+
+    // The date rail sticks just below the toolbar, which grows when the tag filter row opens.
+    useEffect(() => {
+        const toolbar = toolbarRef.current;
+        if (!toolbar) return;
+        const observer = new ResizeObserver(() => setToolbarHeight(toolbar.offsetHeight));
+        observer.observe(toolbar);
+        return () => observer.disconnect();
+    }, []);
 
     async function fetchVideos() {
         try {
@@ -284,7 +297,7 @@ export default function Home() {
     return (
         <div className="flex flex-col">
             {/* Search bar + toolbar */}
-            <div className="sticky top-0 z-10 bg-background">
+            <div ref={toolbarRef} className="sticky top-0 z-10 bg-background">
                 <div className="flex h-14 items-center gap-3 px-4 pt-2 sm:px-6 lg:px-8">
                     <div className="flex w-full max-w-xl items-center gap-2">
                         <div className="relative flex-1">
@@ -379,6 +392,13 @@ export default function Home() {
                                     onSelect={(e) => e.preventDefault()}
                                 >
                                     Show tag colors
+                                </DropdownMenuCheckboxItem>
+                                <DropdownMenuCheckboxItem
+                                    checked={viewPrefs.showDateRail}
+                                    onCheckedChange={(checked) => setViewPrefs({ showDateRail: checked })}
+                                    onSelect={(e) => e.preventDefault()}
+                                >
+                                    Show date rail
                                 </DropdownMenuCheckboxItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
@@ -484,31 +504,42 @@ export default function Home() {
                     )}
 
                     {!loading && !error && filteredVideos.length > 0 && (
-                        <>
-                            <div className="mb-6">
-                                <p className="text-xs text-zinc-400 dark:text-zinc-500">
-                                    {filteredVideos.length} {filteredVideos.length === 1 ? 'video' : 'videos'}
-                                    {searchQuery && ` matching "${searchQuery}"`}
-                                    {hasActiveTagFilter && ` tagged ${tagCounts.filter(t => activeTagIds.has(t.tag.id)).map(t => t.tag.name).join(' + ')}`}
-                                    {editMode && selectedIds.size > 0 && ` · ${selectedIds.size} selected`}
-                                </p>
-                            </div>
+                        <div className="flex items-start gap-4">
+                            <div className="min-w-0 flex-1">
+                                <div className="mb-6">
+                                    <p className="text-xs text-zinc-400 dark:text-zinc-500">
+                                        {filteredVideos.length} {filteredVideos.length === 1 ? 'video' : 'videos'}
+                                        {searchQuery && ` matching "${searchQuery}"`}
+                                        {hasActiveTagFilter && ` tagged ${tagCounts.filter(t => activeTagIds.has(t.tag.id)).map(t => t.tag.name).join(' + ')}`}
+                                        {editMode && selectedIds.size > 0 && ` · ${selectedIds.size} selected`}
+                                    </p>
+                                </div>
 
-                            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                                {filteredVideos.map((video) => (
-                                    <VideoCard
-                                        key={video.id}
-                                        video={video}
-                                        searchQuery={searchQuery}
-                                        editMode={editMode}
-                                        selected={selectedIds.has(video.id)}
-                                        onToggleSelect={() => toggleSelect(video.id)}
-                                        showTags={viewPrefs.showTags}
-                                        showTagColors={viewPrefs.showTagColors}
-                                    />
-                                ))}
+                                <div ref={gridRef} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                                    {filteredVideos.map((video) => (
+                                        <VideoCard
+                                            key={video.id}
+                                            video={video}
+                                            searchQuery={searchQuery}
+                                            editMode={editMode}
+                                            selected={selectedIds.has(video.id)}
+                                            onToggleSelect={() => toggleSelect(video.id)}
+                                            showTags={viewPrefs.showTags}
+                                            showTagColors={viewPrefs.showTagColors}
+                                        />
+                                    ))}
+                                </div>
                             </div>
-                        </>
+                            {viewPrefs.showDateRail && (
+                                <DateRail
+                                    videos={filteredVideos}
+                                    gridRef={gridRef}
+                                    topOffset={toolbarHeight}
+                                    className="sticky hidden sm:flex"
+                                    style={{ top: toolbarHeight + 8, height: `calc(100vh - ${toolbarHeight + 24}px)` }}
+                                />
+                            )}
+                        </div>
                     )}
                 </div>
             </main>
