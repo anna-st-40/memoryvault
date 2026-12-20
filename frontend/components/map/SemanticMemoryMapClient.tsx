@@ -44,6 +44,32 @@ const DEFAULT_VIEW = {
     center: [0, 0, 0],
 };
 
+const COLOR_MODE_LABELS: Record<MapColorMode, string> = {
+    cluster: 'Cluster',
+    tag: 'Tag',
+    date: 'Date',
+};
+
+/**
+ * Ref callback for a sideways-scrolling row: a plain mouse wheel scrolls it horizontally.
+ * The listener is attached by hand because React's onWheel is passive and can't stop the page scrolling too.
+ */
+function scrollSidewaysOnWheel(element: HTMLElement | null) {
+    if (!element) {
+        return;
+    }
+    const onWheel = (event: WheelEvent) => {
+        const isVertical = Math.abs(event.deltaY) > Math.abs(event.deltaX);
+        if (!isVertical || element.scrollWidth <= element.clientWidth) {
+            return;
+        }
+        event.preventDefault();
+        element.scrollLeft += event.deltaY;
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => element.removeEventListener('wheel', onWheel);
+}
+
 function getPointIdFromEvent(event: unknown, sourcePoints: SemanticMapPoint[]): string | null {
     const maybeEvent = event as EChartEventPoint;
 
@@ -107,7 +133,7 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
     // A legend entry the user clicked: its points stay lit and the rest fade.
     const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
 
-    const coloring = useMemo(() => computeMapColoring(points, colorMode), [points, colorMode]);
+    const coloring = useMemo(() => computeMapColoring(points, colorMode, { isDark }), [points, colorMode, isDark]);
     const colorByKey = useMemo(
         () => new Map(coloring.legend.map((entry) => [entry.key, entry.color])),
         [coloring],
@@ -193,7 +219,9 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
                             value: [point.x, point.y, point.z],
                             symbolSize: isSelected ? 18 : 10,
                             itemStyle: {
-                                color: (colorKey && colorByKey.get(colorKey)) || '#9ca3af',
+                                color: coloring.colorByPointId?.get(point.id)
+                                    || (colorKey && colorByKey.get(colorKey))
+                                    || '#9ca3af',
                                 opacity: isSelected ? 1 : isDimmed ? 0.12 : 0.84,
                                 borderColor: isDark ? '#18181b' : '#f4f4f5',
                                 borderWidth: isSelected ? 2.4 : 0.7,
@@ -293,7 +321,7 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
                                 aria-label="Color points by"
                                 className="pointer-events-auto inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-zinc-200 bg-white/90 p-0.5 text-xs font-medium shadow-sm backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900/90"
                             >
-                                {(['cluster', 'tag'] as const).map((mode) => (
+                                {(Object.keys(COLOR_MODE_LABELS) as MapColorMode[]).map((mode) => (
                                     <button
                                         key={mode}
                                         type="button"
@@ -307,16 +335,22 @@ export default function SemanticMemoryMapClient({ points }: SemanticMemoryMapCli
                                                 : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800',
                                         )}
                                     >
-                                        {mode === 'cluster' ? 'Cluster' : 'Tag'}
+                                        {COLOR_MODE_LABELS[mode]}
                                     </button>
                                 ))}
                             </div>
 
-                            <ul aria-label="Legend" className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+                            {/* One row that scrolls sideways rather than wrapping. The right edge fades so a cut-off
+                                chip reads as "more this way"; the end padding lets the last chip scroll clear of it. */}
+                            <ul
+                                ref={scrollSidewaysOnWheel}
+                                aria-label="Legend"
+                                className="pointer-events-auto flex min-w-0 flex-1 gap-1.5 overflow-x-auto pr-8 [scrollbar-width:none] mask-r-from-[calc(100%-2rem)] [&::-webkit-scrollbar]:hidden"
+                            >
                                 {coloring.legend.map((entry) => {
                                     const isActive = activeHighlight === entry.key;
                                     return (
-                                        <li key={entry.key}>
+                                        <li key={entry.key} className="shrink-0">
                                             <button
                                                 type="button"
                                                 aria-pressed={isActive}
