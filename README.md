@@ -79,3 +79,7 @@ These are set directly in `compose.yml` and rarely need changing:
 ## GPU acceleration
 
 Change `TORCH_INDEX_URL` in `compose.yml` to `https://download.pytorch.org/whl/cu124` for CUDA 12.4.
+
+## License
+
+[MIT](LICENSE)

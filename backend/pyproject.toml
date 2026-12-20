@@ -2,6 +2,7 @@
 name = "memoryvault-backend"
 version = "0.1.0"
 description = ""
+license = "MIT"
 authors = [
     {name = "Anna Stefaniv Oickle",email = "anna.stefaniv.oickle@gmail.com"}
 ]
