@@ -1,5 +1,5 @@
 import type { Video } from '@/lib/types';
-import { parseRecordedAt } from '@/lib/dates';
+import { isDateOnly, parseRecordedAt } from '@/lib/dates';
 import { dayKey } from '@/lib/heatmap';
 
 export type Measure = 'count' | 'minutes';
@@ -84,4 +84,11 @@ export function formatDuration(seconds: number): string {
 
 export function plural(n: number, word: string): string {
     return `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+}
+
+/** The clock time a video was recorded at, or null when only its date is known. */
+export function timeOfDay(video: Video): string | null {
+    if (!video.recorded_at || isDateOnly(video.recorded_at)) return null;
+    const date = parseRecordedAt(video.recorded_at);
+    return date ? date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null;
 }
